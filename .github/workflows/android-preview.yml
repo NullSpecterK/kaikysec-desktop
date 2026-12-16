@@ -1,0 +1,276 @@
+name: KaikySec Android preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [build/android-preview]
+    paths: ['.github/workflows/android-preview.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    env:
+      PACKAGE: br.com.nullspecterk.kaikysectrilha
+      IMAGE: system-images;android-35;google_apis;x86_64
+    steps:
+      - name: Prepare official offline assets and Android activity
+        shell: bash
+        run: |
+          mkdir -p assets res/drawable-nodpi classes dex out
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.request import urlopen
+          from hashlib import sha256
+          from concurrent.futures import ThreadPoolExecutor
+          import re
+          files = {
+            'trilha.html':'5463e456e7201a808fa24058eccde301c5bfd5d9dc8e4d816a92014d1e9f8515',
+            'trilha-terminal.svg':'d46d4cbb759db8503fc475937a51e7c638e92b65542636aabc15be619bd01ab8',
+            'kaiky.jpg':'a747eeb21f651f4b1fd994d75654ab0d90ac5563892e1bf4425f4c779b517927',
+            'app-icons/kaikysec-192.png':'98066d1c20a4cf116741283229e6df86f255b5a26f41b45acb65c8813bfb07bf',
+            'app-icons/kaikysec-512.png':'a56f84a8686ab03e680958c8b486260b983cf965cac235698dab054c8222515c',
+            'assets/modulepreload-polyfill-P2Xu9kJm.js':'418c206484b89b68ef5f067277831e583fc9193a62aadf4de269acaaeb12a85f',
+            'assets/trilha-DIAxXyG8.js':'2821044b020fd52aec41013bffa3ce80db17890ed2199c541c4b22fd85125e1a',
+          }
+          def install(item):
+            path, wanted = item
+            url = 'https://kaikysec.vercel.app/'+path
+            with urlopen(url, timeout=20) as response:
+              data = response.read(600000)
+              assert response.geturl() == url, path
+            assert sha256(data).hexdigest() == wanted, f'Source mismatch: {path}'
+            f = Path('assets') / path
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(data)
+          with ThreadPoolExecutor(max_workers=7) as pool:
+            list(pool.map(install, files.items()))
+          Path('res/drawable-nodpi/kaikysec.png').write_bytes(Path('assets/app-icons/kaikysec-512.png').read_bytes())
+          page = Path('assets/trilha.html')
+          s = page.read_text()
+          s = re.sub(r'<title>[^<]*</title>', '<title>KaikySec Trilha</title>', s, count=1)
+          s = re.sub(r'<link[^>]*rel="manifest"[^>]*>', '', s, count=1)
+          s = s.replace('href="#instalar-app">Instalar app', 'href="#instalar-app">Atualizar app')
+          s,n = re.subn(r'<details id="instalar-app">.*?</details>', '''<details id="instalar-app"><summary>Atualizar KaikySec Trilha no Android</summary>
+          <p>Prévia 1.0.0-preview.1. A Trilha já vem no app e abre sem internet. O progresso e as reflexões ficam neste aplicativo, separados do navegador.</p>
+          <p>As atualizações do APK são manuais. Com internet, confira a <a href="https://github.com/NullSpecterK/kaikysec-desktop/releases">página oficial de versões</a>. Se houver uma versão Android mais nova, baixe o APK e instale por cima, sem desinstalar. O navegador pode pedir permissão para instalar aplicativos dessa fonte.</p>
+          <button id="install-pwa" hidden>Instalar</button><p id="pwa-status" hidden></p></details>''',s,count=1,flags=re.S)
+          assert n==1
+          s,n = re.subn(r'(<section class="study-notes-section" id="study-notes"[^>]*>)(.*?)(</section>)',r'''\1<h2>Minhas anotações</h2><p>Para login e anotações de conta, abra a <a href="https://kaikysec.vercel.app/trilha.html#study-notes">Trilha oficial no navegador</a> com internet. Neste aplicativo, as reflexões dos desafios funcionam offline.</p><div hidden>\2</div>\3''',s,count=1,flags=re.S)
+          assert n==1
+          s = s.replace('O progresso fica neste navegador. Use Backup e Restaurar para transferir o progresso dos estudos e o plano de 30 dias.', 'O progresso e as reflexões ficam no aplicativo. Para acessar anotações de conta, abra a Trilha oficial no navegador.')
+          page.write_text(s)
+          PY
+          cat > AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.com.nullspecterk.kaikysectrilha" android:versionCode="1" android:versionName="1.0.0-preview.1">
+            <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+            <application android:label="KaikySec Trilha" android:icon="@drawable/kaikysec" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > MainActivity.java <<'EOF'
+          package br.com.nullspecterk.kaikysectrilha;
+          import android.app.Activity;
+          import android.content.ActivityNotFoundException;
+          import android.content.Intent;
+          import android.content.pm.ApplicationInfo;
+          import android.graphics.Color;
+          import android.graphics.Insets;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.view.WindowInsets;
+          import android.webkit.CookieManager;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebResourceResponse;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.widget.FrameLayout;
+          import android.widget.Toast;
+          import java.io.ByteArrayInputStream;
+          import java.io.IOException;
+          import java.util.Collections;
+          import java.util.HashMap;
+          import java.util.Map;
+          public final class MainActivity extends Activity {
+            private static final String HOST="appassets.androidplatform.net";
+            private static final String HOME="https://"+HOST+"/trilha.html#comece-aqui";
+            private static final String CSP="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; worker-src 'none'";
+            private WebView web;
+            private static boolean local(Uri uri) {
+              return "https".equals(uri.getScheme()) && HOST.equals(uri.getHost()) && uri.getUserInfo()==null && uri.getPort()==-1;
+            }
+            private static String mime(String p) {
+              if (p==null || !p.matches("/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*") || p.contains("..")) return null;
+              if (p.equals("/trilha.html")) return "text/html";
+              if (p.startsWith("/assets/") && p.endsWith(".js")) return "text/javascript";
+              if (p.equals("/trilha-terminal.svg")) return "image/svg+xml";
+              if (p.equals("/kaiky.jpg")) return "image/jpeg";
+              if (p.startsWith("/app-icons/") && p.endsWith(".png")) return "image/png";
+              return null;
+            }
+            private static WebResourceResponse missing() {
+              return new WebResourceResponse("text/plain","UTF-8",404,"Not Found",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
+            }
+            @Override public void onCreate(Bundle state) {
+              super.onCreate(state);
+              FrameLayout frame=new FrameLayout(this);
+              frame.setBackgroundColor(Color.rgb(12,13,14));
+              if (Build.VERSION.SDK_INT>=30) {
+                getWindow().setDecorFitsSystemWindows(false);
+                frame.setOnApplyWindowInsetsListener((v,i)-> {
+                  Insets b=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+                  v.setPadding(b.left,b.top,b.right,b.bottom);
+                  return WindowInsets.CONSUMED;
+                });
+              } else { frame.setFitsSystemWindows(true); }
+              WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE)!=0);
+              web=new WebView(this);
+              web.setBackgroundColor(Color.rgb(12,13,14));
+              frame.addView(web,new FrameLayout.LayoutParams(-1,-1));
+              setContentView(frame);
+              frame.requestApplyInsets();
+              WebSettings s=web.getSettings();
+              s.setJavaScriptEnabled(true);
+              s.setDomStorageEnabled(true);
+              s.setAllowFileAccess(false);
+              s.setAllowContentAccess(false);
+              s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+              s.setJavaScriptCanOpenWindowsAutomatically(false);
+              s.setSupportMultipleWindows(false);
+              s.setSupportZoom(true);
+              s.setBuiltInZoomControls(true);
+              s.setDisplayZoomControls(false);
+              CookieManager.getInstance().setAcceptCookie(false);
+              web.setWebViewClient(new WebViewClient() {
+                @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
+                  Uri uri=req.getUrl();
+                  String p=uri.getPath();
+                  if (!local(uri) || !"GET".equals(req.getMethod())) return missing();
+                  String type=mime(p);
+                  if(type==null)return missing();
+                  Map<String,String> headers=new HashMap<>();
+                  headers.put("Content-Security-Policy",CSP);
+                  headers.put("X-Content-Type-Options","nosniff");
+                  try {return new WebResourceResponse(type,type.startsWith("image/")?null:"UTF-8",200,"OK",headers,getAssets().open(p.substring(1)));}
+                  catch(IOException e){return missing();}
+                }
+                @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                  Uri uri=req.getUrl();
+                  if(local(uri) && "/trilha.html".equals(uri.getPath())) return false;
+                  if(req.isForMainFrame() && req.hasGesture() && "https".equals(uri.getScheme()) && uri.getHost()!=null && !local(uri) && uri.getUserInfo()==null){
+                    try{startActivity(new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE));}
+                    catch(ActivityNotFoundException ignored){Toast.makeText(MainActivity.this,"Abra o endereço em um navegador.",Toast.LENGTH_SHORT).show();}
+                  }
+                  return true;
+                }
+              });
+              if(state==null || web.restoreState(state)==null)web.loadUrl(HOME);
+            }
+            @Override public void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);web.saveState(out);}
+            @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
+          }
+          EOF
+      - name: Compile and inspect unsigned Android APK
+        shell: bash
+        run: |
+          SDK=$ANDROID_HOME
+          TOOLS="$SDK/build-tools/35.0.0"
+          PLATFORM="$SDK/platforms/android-35/android.jar"
+          if ! test -x "$TOOLS/aapt2" || ! test -f "$PLATFORM"; then sdkmanager 'build-tools;35.0.0' 'platforms;android-35'; fi
+          javac --release 8 -encoding UTF-8 -cp "$PLATFORM" -d classes MainActivity.java
+          jar cf classes.jar -C classes .
+          "$TOOLS/d8" --min-api 26 --lib "$PLATFORM" --output dex classes.jar
+          "$TOOLS/aapt2" compile --dir res -o resources.zip
+          build() {
+            "$TOOLS/aapt2" link -I "$PLATFORM" --manifest "$1" -A assets -o packed.apk resources.zip
+            zip -q -j packed.apk dex/classes.dex
+            "$TOOLS/zipalign" -f -p 4 packed.apk "$2"
+            rm packed.apk
+          }
+          build AndroidManifest.xml out/KaikySec-Trilha-1.0.0-preview.1-Android-unsigned.apk
+          grep -q 'android:allowBackup="false"' AndroidManifest.xml
+          ! grep -q 'android.permission.INTERNET' AndroidManifest.xml
+          "$TOOLS/aapt2" dump badging out/KaikySec-Trilha-1.0.0-preview.1-Android-unsigned.apk > out/android-metadata.txt
+          grep -q "application-label:'KaikySec Trilha'" out/android-metadata.txt
+          grep -q 'application-icon-.*kaikysec.png' out/android-metadata.txt
+          sed 's/<application /<application android:debuggable="true" /' AndroidManifest.xml > Debug.xml
+          build Debug.xml qa-unsigned.apk
+          keytool -genkeypair -noprompt -keystore /tmp/qa-only.jks -alias qa -storepass testing-only -keypass testing-only -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=KaikySec Emulator Test Only'
+          "$TOOLS/apksigner" sign --ks /tmp/qa-only.jks --ks-pass pass:testing-only --out qa.apk qa-unsigned.apk
+          rm /tmp/qa-only.jks
+          (cd out; sha256sum *unsigned.apk > SHA256SUMS-android-unsigned.txt)
+      - name: Install and exercise on an offline Android 15 emulator
+        shell: bash
+        run: |
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          sdkmanager 'platform-tools' 'emulator' "$IMAGE"
+          echo no | avdmanager create avd --force --name kaikysec-smoke --package "$IMAGE" --device pixel_2
+          emulator -avd kaikysec-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 >/tmp/emu.log 2>&1 &
+          timeout 150 adb wait-for-device
+          timeout 150 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+          adb shell wm size 720x1600
+          adb shell wm density 320
+          adb shell input keyevent 82
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb install qa.apk
+          adb shell am start -W -n "$PACKAGE/.MainActivity"
+          for i in $(seq 1 18); do
+            pid=$(adb shell pidof -s "$PACKAGE" | tr -d '\r')
+            if [ -n "$pid" ]; then adb forward tcp:9227 localabstract:webview_devtools_remote_$pid; fi
+            if curl -fsS http://127.0.0.1:9227/json/list | grep -q 'appassets.androidplatform.net'; then break; fi
+            sleep 2
+          done
+          cat > smoke.cjs <<'EOF'
+          const assert=require('node:assert/strict');
+          const wait=ms=>new Promise(r=>setTimeout(r,ms));
+          async function test(){
+            const pages=await (await fetch('http://127.0.0.1:9227/json/list')).json();
+            const page=pages.find(p=>p.url.startsWith('https://appassets.androidplatform.net/trilha.html'));
+            assert.ok(page,'activity loaded packaged assets');
+            const ws=new WebSocket(page.webSocketDebuggerUrl);
+            await new Promise((ok,fail)=>{ws.onopen=ok;ws.onerror=fail;});
+            let id=0;const pending=new Map();
+            ws.onmessage=e=>{const m=JSON.parse(e.data);if(pending.has(m.id)){pending.get(m.id)(m);pending.delete(m.id);}};
+            const call=async(method,params={})=>{
+              const key=++id, response=await new Promise(resolve=>{pending.set(key,resolve);ws.send(JSON.stringify({id:key,method,params}));});
+              assert.ok(!response.error,JSON.stringify(response.error));return response.result;
+            };
+            const js=async expression=>{
+              const x=await call('Runtime.evaluate',{expression,returnByValue:true});assert.ok(!x.exceptionDetails,JSON.stringify(x.exceptionDetails));return x.result.value;
+            };
+            await call('Page.reload');
+            let count;
+            for(let i=0;i<30 && count!==56;i++){await wait(350);count=await js('document.querySelectorAll(".challenge-card").length');}
+            assert.equal(count,56);
+            assert.equal(await js('document.title'),'KaikySec Trilha');
+            assert.equal(await js('Boolean(document.querySelector("#comece-aqui")) && document.documentElement.scrollWidth <= innerWidth + 1'),true);
+            assert.equal(await js('(()=>{document.getElementById("guided-timer").click();const d=document.getElementById("pomodoro"); const r=d.open;document.getElementById("pom-close").click();return r;})()'),true);
+            assert.equal(await js('(()=>{const c=document.querySelector(".challenge-card");c.querySelector("details").open=true;const checkbox=c.querySelector("input[type=checkbox]");checkbox.click();const note=c.querySelector("textarea");note.value="Reflexão offline Android";note.dispatchEvent(new Event("input",{bubbles:true}));return checkbox.checked;})()'),true);
+            await wait(450);await call('Page.reload');await wait(1000);
+            assert.equal(await js('document.querySelector(".challenge-card input[type=checkbox]").checked'),true);
+            assert.equal(await js('Array.from(document.querySelectorAll(".challenge-card textarea")).some(t=>t.value==="Reflexão offline Android")'),true);
+            assert.equal(await js('Boolean(document.documentElement.dataset.theme)'),true);
+            assert.equal(await js('document.querySelector("#instalar-app").textContent.includes("atualizações do APK são manuais")'),true);
+            ws.close();console.log('Android API 35: native install and startup with airplane mode, 56 challenges, Pomodoro, viewport, progress/reflection persistence and update help passed');
+          }
+          setTimeout(()=>{console.error('QA deadline');process.exit(1);},45000).unref();
+          test().catch(e=>{console.error(e);process.exit(1);});
+          EOF
+          node --experimental-websocket smoke.cjs
+          adb exec-out screencap -p > out/android-qa.png
+          ! adb logcat -d -b crash | grep -q "$PACKAGE"
+      - name: Save only release candidate and verification evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kaikysec-android-verified-unsigned
+          path: out/*
+          retention-days: 1
+          if-no-files-found: error

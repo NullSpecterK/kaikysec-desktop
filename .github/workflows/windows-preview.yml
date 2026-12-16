@@ -1,0 +1,127 @@
+name: KaikySec Windows preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/windows-preview.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      CI: 'true'
+    steps:
+      - name: Extract the checksum-pinned public Linux renderer
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/NullSpecterK/kaikysec-desktop/releases/download/v1.0.0-preview.1/KaikySec-Trilha-1.0.0-Linux-amd64.deb'
+          curl.exe --fail --location --silent --show-error $url -o public.deb
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download public release' }
+          if ((Get-FileHash public.deb -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9e814ab45f2be14f74eb42e2ff456549c4c38e64e883f40fa226a3b905059d09') { throw 'Unexpected input checksum' }
+          7z x public.deb -y '-ostage'
+          if ($LASTEXITCODE -ne 0) { throw 'DEB extraction failed' }
+          $data = Get-ChildItem stage -Filter 'data.tar.*' | Select-Object -First 1
+          if (!$data) { throw 'Data archive unavailable' }
+          7z x $data.FullName -y '-ostage'
+          if ($LASTEXITCODE -ne 0) { throw 'Tar decompression failed' }
+          7z x stage/data.tar -y '-ostage' '*app.asar' -r
+          if ($LASTEXITCODE -ne 0) { throw 'Tar extraction failed' }
+          $asar = Get-ChildItem stage -Recurse -Filter app.asar | Select-Object -First 1
+          if (!$asar) { throw 'Public renderer file unavailable' }
+          npm install --no-save --ignore-scripts --no-fund --no-audit @electron/asar@3.4.1
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install pinned extractor' }
+          node -e 'require("@electron/asar").extractAll(process.argv[1],"buildapp")' $asar.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'ASAR extraction failed' }
+      - name: Build x64 installer without signing
+        shell: pwsh
+        working-directory: buildapp
+        run: |
+          @'
+          {"name":"kaikysec-trilha","version":"1.0.0","private":true,"main":"main.cjs","description":"KaikySec Trilha de Cibersegurança","author":{"name":"Kaiky Yoshio","url":"https://kaikysec.vercel.app/"},"devDependencies":{"electron":"45.8.0","electron-builder":"26.18.0"},"build":{"appId":"br.com.nullspecterk.kaikysectrilha","productName":"KaikySec Trilha","executableName":"kaikysec-trilha","directories":{"output":"dist","buildResources":"icons"},"files":["main.cjs","trilha/**/*","icons/*","package.json"],"compression":"normal","win":{"target":["nsis"],"icon":"icons/icon.ico","artifactName":"KaikySec-Trilha-1.0.0-Windows-x64.exe"},"nsis":{"oneClick":false,"perMachine":false,"allowElevation":false,"allowToChangeInstallationDirectory":false,"installerIcon":"icons/icon.ico","uninstallerIcon":"icons/icon.ico","createDesktopShortcut":true,"createStartMenuShortcut":true,"shortcutName":"KaikySec Trilha"}}}
+          '@ | Set-Content package.json -Encoding utf8NoBOM
+          if (!(Test-Path icons/icon.ico)) { throw 'Original app icon absent' }
+          npm install --ignore-scripts --no-fund --no-audit
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency install failed' }
+          ./node_modules/.bin/electron-builder.cmd --win nsis --x64 --publish never
+          if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
+      - name: Install and test Windows offline, progress and reflections
+        shell: pwsh
+        working-directory: buildapp
+        run: |
+          $file = Get-Item dist/KaikySec-Trilha-1.0.0-Windows-x64.exe
+          if ($file.Length -lt 40000000) { throw 'Incomplete installer' }
+          if ((Get-AuthenticodeSignature $file.FullName).Status -ne 'NotSigned') { throw 'Unexpected signing status' }
+          $setup = Start-Process $file.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw 'Silent install failed' }
+          $app = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'kaikysec-trilha.exe' | Select-Object -First 1
+          if (!$app -or $app.VersionInfo.ProductName -ne 'KaikySec Trilha') { throw 'Installed app name or executable mismatch' }
+          Add-Type -AssemblyName System.Drawing
+          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($app.FullName).ToBitmap()
+          $red = 0; $dark = 0
+          for ($x=0; $x -lt $icon.Width; $x++) { for ($y=0; $y -lt $icon.Height; $y++) {
+            $p = $icon.GetPixel($x,$y)
+            if ($p.A -gt 100 -and $p.R -gt 165 -and $p.G -lt 130 -and $p.B -lt 145) { $red++ }
+            if ($p.A -gt 100 -and $p.R -lt 70 -and $p.G -lt 70 -and $p.B -lt 70) { $dark++ }
+          }}
+          if ($red -lt 3 -or $dark -lt 3) { throw 'KaikySec icon colors absent' }
+          @'
+          const assert = require('node:assert/strict');
+          const wait = ms => new Promise(r => setTimeout(r,ms));
+          async function main() {
+            let page;
+            for (let i=0; i<40 && !page; i++) {
+              try { page = (await (await fetch('http://127.0.0.1:9327/json/list')).json()).find(p=>p.url.startsWith('kaikysec://app/')); } catch {}
+              if (!page) await wait(500);
+            }
+            assert.ok(page,'Installed native app opened its own page');
+            const ws = new WebSocket(page.webSocketDebuggerUrl);
+            await new Promise((r,j)=>{ ws.onopen=r; ws.onerror=j; });
+            let n=0; const pending=new Map();
+            ws.onmessage=e=>{const m=JSON.parse(e.data);if(pending.has(m.id)){pending.get(m.id)(m);pending.delete(m.id);}};
+            async function call(method,params={}) {
+              const id=++n;
+              const out=await new Promise(resolve=>{pending.set(id,resolve);ws.send(JSON.stringify({id,method,params}));});
+              assert.ok(!out.error,JSON.stringify(out.error)); return out.result;
+            }
+            async function js(expression) {
+              const x=await call('Runtime.evaluate',{expression,returnByValue:true}); assert.ok(!x.exceptionDetails,JSON.stringify(x.exceptionDetails)); return x.result.value;
+            }
+            await call('Network.enable');
+            await call('Network.setBlockedURLs',{urls:['http://*','https://*']});
+            await call('Page.reload');
+            let count;
+            for(let i=0;i<30 && count!==56;i++){await wait(350);count=await js('document.querySelectorAll(".challenge-card").length');}
+            assert.equal(count,56);
+            assert.equal(await js('document.title'),'KaikySec Trilha');
+            assert.equal(await js('Boolean(document.getElementById("comece-aqui"))'),true);
+            const fill='(()=>{const c=document.querySelector(".challenge-card"); c.querySelector("details").open=true; const done=c.querySelector("input[type=checkbox]");done.click();const note=c.querySelector("textarea");note.value="Verificação offline da Trilha";note.dispatchEvent(new Event("input",{bubbles:true}));note.dispatchEvent(new Event("change",{bubbles:true}));note.blur();return done.checked;})()';
+            assert.equal(await js(fill),true); await wait(900);
+            await call('Page.reload');await wait(1000);
+            assert.equal(await js('document.querySelector(".challenge-card input[type=checkbox]").checked'),true);
+            assert.equal(await js('Array.from(document.querySelectorAll(".challenge-card textarea")).some(t=>t.value==="Verificação offline da Trilha")'),true);
+            ws.close(); console.log('Windows app: native startup, name, 56 challenges offline, progress and reflection persisted');
+          }
+          setTimeout(()=>{console.error('Test deadline');process.exit(1);},45000).unref();
+          main().catch(e=>{console.error(e);process.exit(1);});
+          '@ | Set-Content smoke.cjs -Encoding utf8NoBOM
+          $process = Start-Process $app.FullName -ArgumentList '--remote-debugging-port=9327','--remote-allow-origins=http://127.0.0.1:9327','--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE localhost"' -PassThru
+          try {
+            node --experimental-websocket smoke.cjs
+            if ($LASTEXITCODE -ne 0) { throw 'Native renderer smoke test failed' }
+          } finally { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+          $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($file.Name)" | Set-Content dist/SHA256SUMS-windows.txt -Encoding utf8NoBOM
+          "Installer $($file.Length) bytes, SHA-256 $hash"
+      - name: Store verified installer for release review
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kaikysec-windows-verified
+          path: |
+            buildapp/dist/KaikySec-Trilha-1.0.0-Windows-x64.exe
+            buildapp/dist/SHA256SUMS-windows.txt
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error

@@ -1,0 +1,960 @@
+name: KaikySec Android Terminal preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [build/android-terminal-preview]
+    paths: ['.github/workflows/android-terminal-preview.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 21
+    env:
+      PACKAGE: br.com.nullspecterk.kaikysectrilha
+      IMAGE: system-images;android-35;google_apis;x86_64
+    steps:
+      - name: Prepare official offline assets and Android activity
+        shell: bash
+        run: |
+          mkdir -p assets res/drawable-nodpi classes dex out
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.request import urlopen
+          from hashlib import sha256
+          from concurrent.futures import ThreadPoolExecutor
+          import re
+          files = {
+            'trilha.html':'6ed76934eb0739a1a7cfc6a69f47e667b8ae8b0620b8a29b5a603830b9a6fb85',
+            'trilha-terminal.svg':'d46d4cbb759db8503fc475937a51e7c638e92b65542636aabc15be619bd01ab8',
+            'kaiky.jpg':'a747eeb21f651f4b1fd994d75654ab0d90ac5563892e1bf4425f4c779b517927',
+            'app-icons/kaikysec-192.png':'98066d1c20a4cf116741283229e6df86f255b5a26f41b45acb65c8813bfb07bf',
+            'app-icons/kaikysec-512.png':'a56f84a8686ab03e680958c8b486260b983cf965cac235698dab054c8222515c',
+            'assets/modulepreload-polyfill-P2Xu9kJm.js':'418c206484b89b68ef5f067277831e583fc9193a62aadf4de269acaaeb12a85f',
+            'assets/trilha-DIAxXyG8.js':'2821044b020fd52aec41013bffa3ce80db17890ed2199c541c4b22fd85125e1a',
+          }
+          def install(item):
+            path, wanted = item
+            url = 'https://kaikysec.vercel.app/'+path
+            with urlopen(url, timeout=20) as response:
+              data = response.read(600000)
+              assert response.geturl() == url, path
+            assert sha256(data).hexdigest() == wanted, f'Source mismatch: {path}'
+            f = Path('assets') / path
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(data)
+          with ThreadPoolExecutor(max_workers=7) as pool:
+            list(pool.map(install, files.items()))
+          Path('res/drawable-nodpi/kaikysec.png').write_bytes(Path('assets/app-icons/kaikysec-512.png').read_bytes())
+          page = Path('assets/trilha.html')
+          s = page.read_text()
+          s = re.sub(r'<title>[^<]*</title>', '<title>KaikySec Trilha</title>', s, count=1)
+          s = re.sub(r'<link[^>]*rel="manifest"[^>]*>', '', s, count=1)
+          s = s.replace('href="#instalar-app">Instalar app', 'href="#instalar-app">Atualizar app')
+          s,n = re.subn(r'<details id="instalar-app">.*?</details>', '''<details id="instalar-app"><summary>KaikySec no Android: widget, papel de parede e atualizações</summary>
+          <p>Prévia 1.1.0-preview.1. A Trilha já vem no app e abre sem internet. O progresso e as reflexões ficam neste aplicativo, separados do navegador.</p>
+          <p>As atualizações do APK são manuais. Com internet, confira a <a href="https://github.com/NullSpecterK/kaikysec-desktop/releases">página oficial de versões</a>. Se houver uma versão Android mais nova, baixe o APK e instale por cima, sem desinstalar. O navegador pode pedir permissão para instalar aplicativos dessa fonte.</p>
+          <p><strong>Widget:</strong> pressione a tela inicial e escolha Widgets → KaikySec Trilha. Redimensione para pequeno, médio ou grande. Ele mostra o progresso geral e o próximo item da fase atual; o Pomodoro abre no app. O widget não é animado. Para usar detalhes em verde, selecione o tema Verde Terminal na Trilha.</p>
+           <p><a href="/__android/wallpaper">Configurar papel de parede animado</a>. O terminal tem um modo vermelho e outro verde. O Android só muda o fundo se você confirmar na prévia.</p>
+           <button id="install-pwa" hidden>Instalar</button><p id="pwa-status" hidden></p></details>''',s,count=1,flags=re.S)
+          assert n==1
+          s,n = re.subn(r'(<section class="study-notes-section" id="study-notes"[^>]*>)(.*?)(</section>)',r'''\1<h2>Minhas anotações</h2><p>Para login e anotações de conta, abra a <a href="https://kaikysec.vercel.app/trilha.html#study-notes">Trilha oficial no navegador</a> com internet. Neste aplicativo, as reflexões dos desafios funcionam offline.</p><div hidden>\2</div>\3''',s,count=1,flags=re.S)
+          assert n==1
+          s = s.replace('O progresso fica neste navegador. Use Backup e Restaurar para transferir o progresso dos estudos e o plano de 30 dias.', 'O progresso e as reflexões ficam no aplicativo. Para acessar anotações de conta, abra a Trilha oficial no navegador.')
+          page.write_text(s.replace("</body>", '<script defer src="/assets/android-controls.js"></script></body>'))
+          PY
+          cat > AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.com.nullspecterk.kaikysectrilha" android:versionCode="2" android:versionName="1.1.0-preview.1">
+            <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+            <application android:label="KaikySec Trilha" android:icon="@drawable/kaikysec" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize" android:launchMode="singleTop">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+              <receiver android:name=".KaikyWidgetProvider" android:exported="false" android:label="KaikySec · Trilha">
+                <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+                <meta-data android:name="android.appwidget.provider" android:resource="@xml/kaiky_study_widget_info" />
+              </receiver>
+              <service android:name=".TerminalWallpaperService" android:label="Terminal KaikySec" android:permission="android.permission.BIND_WALLPAPER" android:exported="true">
+                <intent-filter><action android:name="android.service.wallpaper.WallpaperService" /></intent-filter>
+                <meta-data android:name="android.service.wallpaper" android:resource="@xml/kaikysec_wallpaper" />
+              </service>
+            </application>
+          </manifest>
+          EOF
+          cat > MainActivity.java <<'EOF'
+          package br.com.nullspecterk.kaikysectrilha;
+          import android.app.Activity;
+          import android.content.ActivityNotFoundException;
+          import android.content.Intent;
+          import android.content.pm.ApplicationInfo;
+          import android.graphics.Color;
+          import android.graphics.Insets;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.view.WindowInsets;
+          import android.webkit.CookieManager;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebResourceResponse;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.widget.FrameLayout;
+          import android.widget.Toast;
+          import java.io.ByteArrayInputStream;
+          import java.io.IOException;
+          import java.util.Collections;
+          import java.util.HashMap;
+          import java.util.Map;
+          public final class MainActivity extends Activity {
+            private static final String HOST="appassets.androidplatform.net";
+            private static final String HOME="https://"+HOST+"/trilha.html#comece-aqui";
+            private static final String CSP="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; worker-src 'none'; connect-src 'self'";
+            private WebView web;
+             private boolean pomodoroPending;
+             private static final String STUDY="/__android/study";
+             private static final String WALLPAPER="/__android/wallpaper";
+             private static int number(Uri uri,String key,int fallback){
+               try{return Integer.parseInt(uri.getQueryParameter(key));}catch(RuntimeException ignored){return fallback;}
+             }
+             private void selectFromWidget(Intent intent){
+               if(intent==null || web==null)return;
+               int phase=intent.getIntExtra(KaikyWidgetProvider.EXTRA_PHASE,0);
+               if(phase<1||phase>14)return;
+               pomodoroPending=intent.getBooleanExtra(KaikyWidgetProvider.EXTRA_OPEN_POMODORO,false);
+               String hash=String.format(java.util.Locale.ROOT,"#fase-%02d",phase);
+               String target="https://"+HOST+"/trilha.html"+hash;
+               if(target.equals(web.getUrl())){openPomodoro();return;}
+               if(web.getUrl()!=null && web.getUrl().startsWith("https://"+HOST+"/trilha.html")){
+                 web.evaluateJavascript("(function(){location.hash='"+hash+"';window.dispatchEvent(new HashChangeEvent('hashchange'));})()",null);
+                 web.postDelayed(this::openPomodoro,450);
+               }else web.loadUrl(target);
+             }
+             private void openPomodoro(){
+               if(!pomodoroPending||web==null||web.getUrl()==null||!web.getUrl().startsWith("https://"+HOST+"/trilha.html"))return;
+               pomodoroPending=false;
+               web.evaluateJavascript("(function(){const phase=document.querySelector('#ch .ph');const n=Number(phase&&phase.id.slice(-2));const b=document.querySelector('[data-pom-phase=\"'+n+'\"]')||document.getElementById('guided-timer');if(b)b.click();})()",null);
+             }
+             private WebResourceResponse updateWidget(Uri uri){
+               if(uri.toString().length()>2400)return missing();
+               int phase=number(uri,"phase",0),pct=number(uri,"pct",-1);
+               if(phase<1||phase>14||pct<0||pct>100)return missing();
+               String title=uri.getQueryParameter("title"),next=uri.getQueryParameter("next");
+               boolean green="1".equals(uri.getQueryParameter("green"));
+               runOnUiThread(()->KaikyWidgetProvider.updateStudyState(MainActivity.this,phase,title,next,pct,green));
+               return new WebResourceResponse("text/plain","UTF-8",200,"OK",Collections.singletonMap("Cache-Control","no-store"),new ByteArrayInputStream(new byte[0]));
+             }
+            private static boolean local(Uri uri) {
+              return "https".equals(uri.getScheme()) && HOST.equals(uri.getHost()) && uri.getUserInfo()==null && uri.getPort()==-1;
+            }
+            private static String mime(String p) {
+              if (p==null || !p.matches("/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*") || p.contains("..")) return null;
+              if (p.equals("/trilha.html")) return "text/html";
+              if (p.startsWith("/assets/") && p.endsWith(".js")) return "text/javascript";
+              if (p.equals("/trilha-terminal.svg")) return "image/svg+xml";
+              if (p.equals("/kaiky.jpg")) return "image/jpeg";
+              if (p.startsWith("/app-icons/") && p.endsWith(".png")) return "image/png";
+              return null;
+            }
+            private static WebResourceResponse missing() {
+              return new WebResourceResponse("text/plain","UTF-8",404,"Not Found",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
+            }
+            @Override public void onCreate(Bundle state) {
+              super.onCreate(state);
+              FrameLayout frame=new FrameLayout(this);
+              frame.setBackgroundColor(Color.rgb(12,13,14));
+              if (Build.VERSION.SDK_INT>=30) {
+                getWindow().setDecorFitsSystemWindows(false);
+                frame.setOnApplyWindowInsetsListener((v,i)-> {
+                  Insets b=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+                  v.setPadding(b.left,b.top,b.right,b.bottom);
+                  return WindowInsets.CONSUMED;
+                });
+              } else { frame.setFitsSystemWindows(true); }
+              WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE)!=0);
+              web=new WebView(this);
+              web.setBackgroundColor(Color.rgb(12,13,14));
+              frame.addView(web,new FrameLayout.LayoutParams(-1,-1));
+              setContentView(frame);
+              frame.requestApplyInsets();
+              WebSettings s=web.getSettings();
+              s.setJavaScriptEnabled(true);
+              s.setDomStorageEnabled(true);
+              s.setAllowFileAccess(false);
+              s.setAllowContentAccess(false);
+              s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+              s.setJavaScriptCanOpenWindowsAutomatically(false);
+              s.setSupportMultipleWindows(false);
+              s.setSupportZoom(true);
+              s.setBuiltInZoomControls(true);
+              s.setDisplayZoomControls(false);
+              CookieManager.getInstance().setAcceptCookie(false);
+              web.setWebViewClient(new WebViewClient() {
+                @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
+                  Uri uri=req.getUrl();
+                  String p=uri.getPath();
+                  if (!local(uri) || !"GET".equals(req.getMethod())) return missing();
+                  if(STUDY.equals(p))return updateWidget(uri);
+                  String type=mime(p);
+                  if(type==null)return missing();
+                  Map<String,String> headers=new HashMap<>();
+                  headers.put("Content-Security-Policy",CSP);
+                  headers.put("X-Content-Type-Options","nosniff");
+                  try {return new WebResourceResponse(type,type.startsWith("image/")?null:"UTF-8",200,"OK",headers,getAssets().open(p.substring(1)));}
+                  catch(IOException e){return missing();}
+                }
+                @Override public void onPageFinished(WebView view,String url){view.postDelayed(MainActivity.this::openPomodoro,450);}
+                @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                  Uri uri=req.getUrl();
+                  if(local(uri) && WALLPAPER.equals(uri.getPath()) && req.isForMainFrame() && req.hasGesture()){
+                    TerminalWallpaperSettings.show(MainActivity.this);
+                    return true;
+                  }
+                  if(local(uri) && "/trilha.html".equals(uri.getPath())) return false;
+                  if(req.isForMainFrame() && req.hasGesture() && "https".equals(uri.getScheme()) && uri.getHost()!=null && !local(uri) && uri.getUserInfo()==null){
+                    try{startActivity(new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE));}
+                    catch(ActivityNotFoundException ignored){Toast.makeText(MainActivity.this,"Abra o endereço em um navegador.",Toast.LENGTH_SHORT).show();}
+                  }
+                  return true;
+                }
+              });
+              if(getIntent().getIntExtra(KaikyWidgetProvider.EXTRA_PHASE,0)>0)selectFromWidget(getIntent());
+              else if(state==null || web.restoreState(state)==null)web.loadUrl(HOME);
+            }
+            @Override protected void onNewIntent(Intent intent){
+              super.onNewIntent(intent);
+              setIntent(intent);
+              selectFromWidget(intent);
+            }
+            @Override public void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);web.saveState(out);}
+            @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
+          }
+          EOF
+          mkdir -p "assets/assets"
+          cat > assets/assets/android-controls.js <<'KAIKYFILE0'
+          (() => {
+            let pending;
+            let last = "";
+            const txt = node => node?.textContent?.trim()?.replace(/\s+/gu, " ") || "";
+            function send() {
+              const phase = document.querySelector("#ch .ph");
+              if (!phase) return;
+              const n = Number(phase.id.match(/\d+$/)?.[0]);
+              if (!Number.isInteger(n) || n < 1 || n > 14) return;
+              let group = phase.querySelector(".group-title");
+              let candidates = [];
+              if (group && txt(group).startsWith("Essenciais")) {
+                for (let item = group.nextElementSibling; item && !item.matches(".group-title"); item = item.nextElementSibling) {
+                  if (item.matches(".it:not(.s2)")) candidates.push(item);
+                }
+              }
+              const target = candidates.find(item => item.matches(".s1")) || candidates[0] || phase.querySelector(".it:not(.s2):not([hidden])");
+              const search = new URLSearchParams({phase:n,title:txt(phase.querySelector(".pt h2")).slice(0,100),
+                next:(txt(target?.querySelector(".item-main h3")) || "Revise a fase ou avance").slice(0,120),
+                pct:parseInt(txt(document.getElementById("pct")),10) || 0, green:document.documentElement.dataset.theme === "green" ? "1":"0"});
+              const data = search.toString();
+              if (data === last) return;
+              last = data;
+              void fetch("/__android/study?" + data, {cache:"no-store"}).catch(() => {last = "";});
+            }
+            function schedule() {clearTimeout(pending); pending = setTimeout(send,200);}
+            const obs = new MutationObserver(schedule);
+            const ch = document.getElementById("ch");
+            const pct = document.getElementById("pct");
+            if (ch) obs.observe(ch,{subtree:true,childList:true,attributes:true,attributeFilter:["class"]});
+            if (pct) obs.observe(pct,{childList:true,characterData:true,subtree:true});
+            obs.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+            document.addEventListener("change",schedule);
+            document.addEventListener("input",e=>{if(e.target.matches("[data-range]"))schedule();});
+            window.addEventListener("pageshow",schedule);
+            schedule();
+          })();
+          KAIKYFILE0
+          cat > WidgetQaActivity.java <<'KAIKYFILE1'
+          package br.com.nullspecterk.kaikysectrilha;
+          import android.app.Activity;
+          import android.appwidget.AppWidgetHost;
+          import android.appwidget.AppWidgetHostView;
+          import android.appwidget.AppWidgetManager;
+          import android.content.ComponentName;
+          import android.os.Bundle;
+          import android.util.Log;
+          import android.view.View;
+          import android.widget.FrameLayout;
+          import android.widget.RemoteViews;
+          import android.widget.TextView;
+          import android.widget.LinearLayout;
+
+          /** Test-build only. Never compiled into the release APK. */
+          public final class WidgetQaActivity extends Activity {
+            private AppWidgetHost host;
+            private int id;
+            private static final String TAG="KaikyWidgetQa";
+            @Override public void onCreate(Bundle b) {
+              super.onCreate(b);
+              try {
+                int action=getIntent().getIntExtra("qa_tap",0);
+                if (action!=0) {
+                  RemoteViews rv=KaikyWidgetProvider.views(this,250,160);
+                  View widget=rv.apply(this,new FrameLayout(this));
+                  int target=action==2?R.id.kaiky_widget_timer:R.id.kaiky_widget_study;
+                  View button=widget.findViewById(target);
+                  if(button==null || !button.performClick()) throw new IllegalStateException("widget PendingIntent not fired");
+                  Log.i(TAG,"PENDING_INTENT_"+action);
+                  finish();
+                  return;
+                }
+                host=new AppWidgetHost(this,184731);
+                AppWidgetManager manager=AppWidgetManager.getInstance(this);
+                ComponentName component=new ComponentName(this,KaikyWidgetProvider.class);
+                id=host.allocateAppWidgetId();
+                Bundle options=new Bundle();
+                options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,250);
+                options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,155);
+                if(!manager.bindAppWidgetIdIfAllowed(id,component,options))throw new IllegalStateException("host bind denied");
+                AppWidgetHostView actual=host.createView(this,id,manager.getAppWidgetInfo(id));
+                host.startListening();
+                LinearLayout root=new LinearLayout(this);
+                root.setOrientation(LinearLayout.VERTICAL);
+                setContentView(root);
+                for(int[] size:new int[][]{{150,79},{205,110},{285,165}}) {
+                  FrameLayout frame=new FrameLayout(this);
+                  root.addView(frame,new LinearLayout.LayoutParams(dp(size[0]),dp(size[1])));
+                  RemoteViews rv=KaikyWidgetProvider.views(this,size[0],size[1]);
+                  View row=rv.apply(this,frame);
+                  frame.addView(row,new FrameLayout.LayoutParams(-1,-1));
+                  row.measure(View.MeasureSpec.makeMeasureSpec(dp(size[0]),View.MeasureSpec.EXACTLY),
+                      View.MeasureSpec.makeMeasureSpec(dp(size[1]),View.MeasureSpec.EXACTLY));
+                  row.layout(0,0,dp(size[0]),dp(size[1]));
+                  TextView phase=row.findViewById(R.id.kaiky_widget_phase);
+                  TextView next=row.findViewById(R.id.kaiky_widget_next);
+                  View timer=row.findViewById(R.id.kaiky_widget_timer);
+                  View study=row.findViewById(R.id.kaiky_widget_study);
+                  if(phase==null || phase.getText().length()==0 || next==null || next.getText().length()==0 ||
+                      timer==null || study==null || timer.getMeasuredHeight()==0 || next.getMeasuredWidth()==0)
+                    throw new IllegalStateException("missing visible widget controls "+size[0]);
+                  Log.i(TAG,"SIZE_"+size[0]+"x"+size[1]+" "+phase.getText()+" | heading+next+timer");
+                }
+                root.addView(actual,new LinearLayout.LayoutParams(dp(250),dp(150)));
+                manager.updateAppWidgetOptions(id,options);
+                KaikyWidgetProvider.refresh(this);
+                Log.i(TAG,"BOUND_APPWIDGET "+id);
+              } catch(Throwable t) {Log.e(TAG,"QA FAILURE",t);finish();}
+            }
+            private int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
+            @Override protected void onDestroy(){if(host!=null){host.stopListening(); if(id!=0)host.deleteAppWidgetId(id);}super.onDestroy();}
+          }
+          KAIKYFILE1
+          cat > qa-wallpaper.sh <<'KAIKYFILE2'
+          set -eu
+          pkg="$PACKAGE"
+          tap_text() {
+            adb shell uiautomator dump /sdcard/kaiky-ui.xml >/dev/null || return 1
+            adb pull /sdcard/kaiky-ui.xml /tmp/kaiky-ui.xml >/dev/null || return 1
+            local point
+            point=$(python3 - "$1" <<'PY'
+          import re,sys,xml.etree.ElementTree as E
+          wanted=re.compile(sys.argv[1],re.I)
+          for x in E.parse('/tmp/kaiky-ui.xml').iter('node'):
+           text=x.get('text','') or x.get('content-desc','')
+           bounds=list(map(int,re.findall(r'\d+',x.get('bounds',''))))
+           if wanted.fullmatch(text) and len(bounds)==4 and bounds[2]>bounds[0] and bounds[3]>bounds[1]:
+            print((bounds[0]+bounds[2])//2,(bounds[1]+bounds[3])//2)
+            break
+          PY
+          ) || return 1
+            [ -n "$point" ] || return 1
+            read -r x y <<< "$point"
+            adb shell input tap "$x" "$y"
+          }
+          adb shell am start -W -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT "$pkg/.TerminalWallpaperService"
+          for i in 1 2 3 4; do if tap_text 'set wallpaper|apply|definir papel de parede'; then break; fi; sleep 1; done
+          tap_text 'home screen|tela inicial' || true
+          adb shell input keyevent KEYCODE_HOME
+          sleep 2
+          adb shell dumpsys wallpaper > /tmp/kaiky-wallpaper.txt
+          adb logcat -d -s KaikyWallpaper:I > out/wallpaper-qa.txt
+          if grep -qi "mWallpaperComponent=.*TerminalWallpaperService" /tmp/kaiky-wallpaper.txt; then
+            echo 'Wallpaper installed as the active system wallpaper' >> out/wallpaper-qa.txt
+          else
+            echo 'System picker did not confirm wallpaper activation; preview and service state logs follow' >> out/wallpaper-qa.txt
+          fi
+          adb exec-out screencap -p > out/wallpaper-qa.png
+          adb shell am start -W -n "$pkg/.MainActivity"
+          sleep 2
+          adb shell input keyevent KEYCODE_SLEEP
+          sleep 1
+          adb logcat -d -s KaikyWallpaper:I >> out/wallpaper-qa.txt
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell input keyevent 82
+          grep -q 'DRAW visible=true' out/wallpaper-qa.txt
+          grep -q 'STATE visible=false' out/wallpaper-qa.txt
+          KAIKYFILE2
+          cat > KaikyWidgetProvider.java <<'KAIKYFILE3'
+          package br.com.nullspecterk.kaikysectrilha;
+          import android.app.PendingIntent;
+          import android.appwidget.*;
+          import android.content.*;
+          import android.os.Bundle;
+          import android.util.TypedValue;
+          import android.view.View;
+          import android.widget.RemoteViews;
+          import java.util.Locale;
+          public final class KaikyWidgetProvider extends AppWidgetProvider {
+              public static final String EXTRA_PHASE="br.com.nullspecterk.kaikysectrilha.extra.WIDGET_PHASE";
+              public static final String EXTRA_OPEN_POMODORO="br.com.nullspecterk.kaikysectrilha.extra.WIDGET_POMODORO";
+              private static final String PREFS="kaiky_study_widget";
+              private static final int RED=0xFFFF737D,GREEN=0xFF75E5A0;
+              private static SharedPreferences preferences(Context c){return c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
+              private static int clamp(int v,int min,int max){return Math.max(min,Math.min(max,v));}
+              private static String clean(String val,int max){
+                 if(val==null)return "";
+                 String s=val.replaceAll("[\\p{Cntrl}\\p{Cf}]"," ").replaceAll("\\s+"," ").trim();
+                 return s.codePointCount(0,s.length())<=max?s:s.substring(0,s.offsetByCodePoints(0,max)).trim();
+              }
+              public static void updateStudyState(Context c,int phase,String title,String next,int pct,boolean green){
+                  SharedPreferences p=preferences(c);
+                  int n=clamp(phase,1,14),percent=clamp(pct,0,100);
+                  String t=clean(title,64),s=clean(next,100);
+                  if(p.getInt("phase",1)==n && p.getInt("percent",0)==percent && p.getBoolean("green",false)==green
+                     && p.getString("title","").equals(t) && p.getString("next","").equals(s))return;
+                  p.edit().putInt("phase",n).putInt("percent",percent).putString("title",t).putString("next",s).putBoolean("green",green).apply();
+                  refresh(c);
+              }
+              public static void refresh(Context c){
+                  AppWidgetManager m=AppWidgetManager.getInstance(c);
+                  for(int id:m.getAppWidgetIds(new ComponentName(c,KaikyWidgetProvider.class)))render(c,m,id,m.getAppWidgetOptions(id));
+              }
+              @Override public void onUpdate(Context c,AppWidgetManager m,int[] ids){
+                  for(int id:ids)render(c,m,id,m.getAppWidgetOptions(id));
+              }
+              @Override public void onAppWidgetOptionsChanged(Context c,AppWidgetManager m,int id,Bundle options){
+                  super.onAppWidgetOptionsChanged(c,m,id,options);
+                  render(c,m,id,options);
+              }
+              private static void render(Context c,AppWidgetManager m,int id,Bundle o){
+                  int w=o==null?0:o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
+                  int h=o==null?0:o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT);
+                  m.updateAppWidget(id,views(c,w,h));
+              }
+              public static RemoteViews views(Context c,int w,int h){
+                  SharedPreferences p=preferences(c);
+                  int phase=clamp(p.getInt("phase",1),1,14),pct=clamp(p.getInt("percent",0),0,100);
+                  boolean green=p.getBoolean("green",false);
+                  int accent=green?GREEN:RED;
+                  String title=p.getString("title","");
+                  if(title.isEmpty()&&phase==1)title=c.getString(R.string.kaiky_widget_initial_phase);
+                  String next=p.getString("next","");
+                  if(next.isEmpty())next=c.getString(phase==1?R.string.kaiky_widget_initial_next:R.string.kaiky_widget_generic_next);
+                  boolean medium=w>=185&&h>=90,large=w>=240&&h>=135;
+                  RemoteViews rv=new RemoteViews(c.getPackageName(),R.layout.kaiky_study_widget);
+                  rv.setTextViewText(R.id.kaiky_widget_phase,c.getString(R.string.kaiky_widget_phase_progress,String.format(Locale.ROOT,"%02d",phase),pct));
+                  rv.setTextColor(R.id.kaiky_widget_phase,accent);rv.setTextColor(R.id.kaiky_widget_timer,accent);
+                  rv.setTextViewText(R.id.kaiky_widget_phase_title,title);
+                  rv.setViewVisibility(R.id.kaiky_widget_phase_title,medium&&!title.isEmpty()?View.VISIBLE:View.GONE);
+                  rv.setTextViewText(R.id.kaiky_widget_next,next);
+                  rv.setTextViewTextSize(R.id.kaiky_widget_next,TypedValue.COMPLEX_UNIT_SP,large?16f:medium?13f:11f);
+                  rv.setViewVisibility(R.id.kaiky_widget_brand,large?View.VISIBLE:View.GONE);rv.setTextColor(R.id.kaiky_widget_brand,accent);
+                  rv.setProgressBar(R.id.kaiky_widget_progress_red,100,pct,false);rv.setProgressBar(R.id.kaiky_widget_progress_green,100,pct,false);
+                  rv.setViewVisibility(R.id.kaiky_widget_progress_red,green?View.GONE:View.VISIBLE);
+                  rv.setViewVisibility(R.id.kaiky_widget_progress_green,green?View.VISIBLE:View.GONE);
+                  PendingIntent nextPhase=activity(c,phase,false);
+                  rv.setOnClickPendingIntent(R.id.kaiky_widget_root,nextPhase);
+                  rv.setOnClickPendingIntent(R.id.kaiky_widget_study,nextPhase);
+                  rv.setOnClickPendingIntent(R.id.kaiky_widget_timer,activity(c,phase,true));
+                  return rv;
+              }
+              private static PendingIntent activity(Context c,int phase,boolean pom){
+                  Intent i=new Intent(c,MainActivity.class)
+                      .setAction(pom?"br.com.nullspecterk.kaikysectrilha.POMODORO_FROM_WIDGET":"br.com.nullspecterk.kaikysectrilha.PHASE_FROM_WIDGET")
+                      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                      .putExtra(EXTRA_PHASE,phase).putExtra(EXTRA_OPEN_POMODORO,pom);
+                  return PendingIntent.getActivity(c,phase,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+              }
+          }
+          KAIKYFILE3
+          mkdir -p "res/layout"
+          cat > res/layout/kaiky_study_widget.xml <<'KAIKYFILE4'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/kaiky_widget_root"
+            android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+            android:gravity="center_vertical" android:paddingHorizontal="8dp" android:paddingVertical="4dp" android:background="@drawable/kaiky_widget_background">
+            <TextView android:id="@+id/kaiky_widget_brand" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="4dp" android:visibility="gone" android:fontFamily="monospace" android:textSize="11sp" android:includeFontPadding="false" android:textColor="#FF737D" android:text="@string/kaiky_widget_brand" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+              <LinearLayout android:id="@+id/kaiky_widget_study" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                <TextView android:id="@+id/kaiky_widget_phase" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="monospace" android:textStyle="bold" android:textSize="11sp" android:includeFontPadding="false" android:ellipsize="end" android:maxLines="1" android:text="@string/kaiky_widget_initial_header" android:textColor="#FF737D" />
+                <TextView android:id="@+id/kaiky_widget_phase_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:visibility="gone" android:includeFontPadding="false" android:ellipsize="end" android:maxLines="1" android:textSize="12sp" android:textColor="#C5C5CD" />
+                <TextView android:id="@+id/kaiky_widget_next" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:maxLines="2" android:ellipsize="end" android:includeFontPadding="false" android:textSize="11sp" android:textColor="#F7F7FB" android:text="@string/kaiky_widget_initial_next" />
+              </LinearLayout>
+              <TextView android:id="@+id/kaiky_widget_timer" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="6dp" android:gravity="center" android:fontFamily="monospace" android:textStyle="bold" android:textSize="11sp" android:maxLines="1" android:includeFontPadding="false" android:text="@string/kaiky_widget_timer_label" android:textColor="#FF737D" android:background="@drawable/kaiky_widget_timer_background" android:contentDescription="@string/kaiky_widget_timer_description" />
+            </LinearLayout>
+            <ProgressBar android:id="@+id/kaiky_widget_progress_red" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="3dp" android:max="100" android:importantForAccessibility="no" android:progressTint="#FF737D" android:progressBackgroundTint="#3E292F" />
+            <ProgressBar android:id="@+id/kaiky_widget_progress_green" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="3dp" android:max="100" android:visibility="gone" android:importantForAccessibility="no" android:progressTint="#75E5A0" android:progressBackgroundTint="#263B32" />
+          </LinearLayout>
+          KAIKYFILE4
+          mkdir -p "res/xml"
+          cat > res/xml/kaiky_study_widget_info.xml <<'KAIKYFILE5'
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="145dp" android:minHeight="68dp" android:minResizeWidth="145dp" android:minResizeHeight="68dp"
+              android:targetCellWidth="3" android:targetCellHeight="2" android:initialLayout="@layout/kaiky_study_widget"
+              android:previewLayout="@layout/kaiky_study_widget" android:resizeMode="horizontal|vertical"
+              android:updatePeriodMillis="0" android:widgetCategory="home_screen"/>
+          KAIKYFILE5
+          mkdir -p "res/drawable"
+          cat > res/drawable/kaiky_widget_background.xml <<'KAIKYFILE6'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#101015"/><stroke android:width="1dp" android:color="#64616C"/><corners android:radius="14dp"/></shape>
+          KAIKYFILE6
+          mkdir -p "res/drawable"
+          cat > res/drawable/kaiky_widget_timer_background.xml <<'KAIKYFILE7'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#1D1B21"/><stroke android:width="1dp" android:color="#64616C"/><corners android:radius="9dp"/></shape>
+          KAIKYFILE7
+          mkdir -p "res/values"
+          cat > res/values/kaiky_widget_strings.xml <<'KAIKYFILE8'
+          <resources>
+          <string name="kaiky_widget_brand">&gt;_ KAIKYSEC</string>
+          <string name="kaiky_widget_initial_header" formatted="false">Fase 01 · 0%</string>
+          <string name="kaiky_widget_phase_progress">Fase %1$s · %2$d%%</string>
+          <string name="kaiky_widget_initial_phase">Linux</string>
+          <string name="kaiky_widget_initial_next">Começar o básico de Linux</string>
+          <string name="kaiky_widget_generic_next">Continuar a fase</string>
+          <string name="kaiky_widget_timer_label">Foco</string>
+          <string name="kaiky_widget_timer_description">Abrir Pomodoro</string>
+          </resources>
+          KAIKYFILE8
+          cat > TerminalWallpaperSettings.java <<'KAIKYFILE9'
+          package br.com.nullspecterk.kaikysectrilha;
+
+          import android.app.Activity;
+          import android.app.AlertDialog;
+          import android.app.WallpaperManager;
+          import android.content.ActivityNotFoundException;
+          import android.content.ComponentName;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.widget.Toast;
+
+          /** Native launcher entry point, called only from an explicit user action. */
+          public final class TerminalWallpaperSettings {
+            static final String STORE = "terminal_wallpaper";
+            static final String GREEN = "green_mode";
+            static final String PAUSED = "paused";
+            private TerminalWallpaperSettings() {}
+
+            static SharedPreferences preferences(Context context) {
+              return context.getSharedPreferences(STORE, Context.MODE_PRIVATE);
+            }
+
+            public static void show(Activity activity) {
+              final SharedPreferences prefs = preferences(activity);
+              final boolean[] selected = {prefs.getBoolean(GREEN, false), prefs.getBoolean(PAUSED, false)};
+              final CharSequence[] labels = {
+                "Usar verde terminal (padrão: vermelho)",
+                "Pausar a animação e manter o fundo estático"
+              };
+              new AlertDialog.Builder(activity)
+                  .setTitle("Papel de parede KaikySec")
+                  .setMultiChoiceItems(labels, selected, (dialog, which, checked) -> selected[which] = checked)
+                  .setPositiveButton("Salvar", (dialog, which) -> store(prefs, selected))
+                  .setNeutralButton("Abrir prévia", (dialog, which) -> {
+                    store(prefs, selected);
+                    preview(activity);
+                  })
+                  .setNegativeButton("Cancelar", null)
+                  .show();
+            }
+
+            private static void store(SharedPreferences prefs, boolean[] selected) {
+              prefs.edit().putBoolean(GREEN, selected[0]).putBoolean(PAUSED, selected[1]).apply();
+            }
+
+            private static void preview(Activity activity) {
+              try {
+                final WallpaperManager manager = WallpaperManager.getInstance(activity);
+                if (!manager.isWallpaperSupported() || !manager.isSetWallpaperAllowed()) {
+                  unavailable(activity);
+                  return;
+                }
+                Intent intent = new Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER);
+                intent.putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                    new ComponentName(activity, TerminalWallpaperService.class));
+                activity.startActivity(intent);
+              } catch (ActivityNotFoundException | SecurityException e) {
+                unavailable(activity);
+              }
+            }
+
+            private static void unavailable(Activity activity) {
+              Toast.makeText(activity, "Este aparelho não oferece prévia de papel de parede animado.",
+                  Toast.LENGTH_LONG).show();
+            }
+          }
+          KAIKYFILE9
+          cat > TerminalWallpaperService.java <<'KAIKYFILE10'
+          package br.com.nullspecterk.kaikysectrilha;
+
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.IntentFilter;
+          import android.content.SharedPreferences;
+          import android.database.ContentObserver;
+          import android.graphics.Canvas;
+          import android.graphics.Paint;
+          import android.graphics.Typeface;
+          import android.os.Build;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.os.PowerManager;
+          import android.provider.Settings;
+          import android.service.wallpaper.WallpaperService;
+          import android.view.SurfaceHolder;
+
+          /** A quiet, fully offline terminal-style wallpaper. No renderer runs while off-screen. */
+          public final class TerminalWallpaperService extends WallpaperService {
+            private static final long FRAME_MS = 125L; // 8 FPS
+            private static final int BACKGROUND = 0xff09090d;
+            private static final int RED = 0xffff8a9a;
+            private static final int GREEN = 0xff7de7ac;
+            private static final int DIM_TEXT = 0xffb5adb4;
+            private static final String[] COMMANDS = {
+              "$ pwd", "$ ls documentos", "$ git status", "$ date",
+              "$ echo \"estude com calma\"", "$ python --version", "$ wc -l notas.txt",
+              "$ ls projetos", "$ grep -n Linux notas.txt", "$ printf \"KaikySec\\n\"",
+              "$ git log --oneline", "$ echo \"praticar e anotar\""
+            };
+
+            @Override public Engine onCreateEngine() { return new TerminalEngine(); }
+
+            private final class TerminalEngine extends Engine {
+              private final Handler main = new Handler(Looper.getMainLooper());
+              private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+              private final Paint rule = new Paint();
+              private final PowerManager power = getSystemService(PowerManager.class);
+              private final SharedPreferences prefs = TerminalWallpaperSettings.preferences(TerminalWallpaperService.this);
+              private boolean surface;
+              private int qaFrames;
+              private boolean debug(){return (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;}
+              private boolean visible;
+              private boolean destroyed;
+              private boolean receiver;
+              private boolean watchingScale;
+              private float positionDp;
+              private final Runnable nextFrame = () -> {
+                if (!canDraw()) return;
+                if (!canAnimate()) {
+                  drawStill();
+                  return;
+                }
+                positionDp = (positionDp + .35f) % (COMMANDS.length * 29f);
+                drawStill();
+                main.postDelayed(this.frame(), FRAME_MS);
+              };
+
+              private Runnable frame() { return nextFrame; }
+
+              private final BroadcastReceiver stateChanged = new BroadcastReceiver() {
+                @Override public void onReceive(Context context, Intent intent) { refresh(); }
+              };
+              private final ContentObserver scaleChanged = new ContentObserver(main) {
+                @Override public void onChange(boolean selfChange) { refresh(); }
+              };
+              private final SharedPreferences.OnSharedPreferenceChangeListener settingsChanged =
+                  (storage, key) -> refresh();
+
+              @Override public void onCreate(SurfaceHolder holder) {
+                super.onCreate(holder);
+                text.setTypeface(Typeface.MONOSPACE);
+                setTouchEventsEnabled(false);
+                setOffsetNotificationsEnabled(false);
+
+                IntentFilter filters = new IntentFilter();
+                filters.addAction(Intent.ACTION_SCREEN_ON);
+                filters.addAction(Intent.ACTION_SCREEN_OFF);
+                filters.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
+                if (Build.VERSION.SDK_INT >= 33) {
+                  registerReceiver(stateChanged, filters, Context.RECEIVER_NOT_EXPORTED);
+                } else {
+                  registerReceiver(stateChanged, filters);
+                }
+                receiver = true;
+
+                getContentResolver().registerContentObserver(
+                    Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
+                    false, scaleChanged);
+                watchingScale = true;
+                prefs.registerOnSharedPreferenceChangeListener(settingsChanged);
+              }
+
+              @Override public void onVisibilityChanged(boolean nowVisible) {
+                visible = nowVisible;
+                if(debug())android.util.Log.i("KaikyWallpaper","STATE visible="+visible+" frames="+qaFrames);
+                refresh();
+              }
+
+              @Override public void onSurfaceCreated(SurfaceHolder holder) {
+                super.onSurfaceCreated(holder);
+                surface = true;
+                refresh();
+              }
+
+              @Override public void onSurfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+                super.onSurfaceChanged(holder, format, width, height);
+                surface = true;
+                refresh();
+              }
+
+              @Override public void onSurfaceRedrawNeeded(SurfaceHolder holder) {
+                super.onSurfaceRedrawNeeded(holder);
+                refresh();
+              }
+
+              @Override public void onSurfaceDestroyed(SurfaceHolder holder) {
+                surface = false;
+                cancelFrame();
+                super.onSurfaceDestroyed(holder);
+              }
+
+              @Override public void onDestroy() {
+                destroyed = true;
+                cancelFrame();
+                prefs.unregisterOnSharedPreferenceChangeListener(settingsChanged);
+                if (watchingScale) getContentResolver().unregisterContentObserver(scaleChanged);
+                if (receiver) unregisterReceiver(stateChanged);
+                super.onDestroy();
+              }
+
+              private void cancelFrame() { main.removeCallbacks(nextFrame); }
+
+              private void refresh() {
+                cancelFrame();
+                if (!canDraw()) return;
+                drawStill();
+                if (canAnimate()) main.postDelayed(nextFrame, FRAME_MS);
+              }
+
+              private boolean canDraw() {
+                return !destroyed && visible && surface && power != null && power.isInteractive()
+                    && getSurfaceHolder().getSurface().isValid();
+              }
+
+              private boolean canAnimate() {
+                return canDraw() && !power.isPowerSaveMode()
+                    && !prefs.getBoolean(TerminalWallpaperSettings.PAUSED, false)
+                    && Settings.Global.getFloat(getContentResolver(),
+                        Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f;
+              }
+
+              private void drawStill() {
+                final SurfaceHolder holder = getSurfaceHolder();
+                Canvas canvas = null;
+                try {
+                  canvas = holder.lockCanvas();
+                  if (canvas != null) {
+                    render(canvas);
+                    if(debug() && (++qaFrames==1 || qaFrames==4))android.util.Log.i("KaikyWallpaper","DRAW visible="+visible+" frames="+qaFrames);
+                  }
+                } catch (IllegalArgumentException | IllegalStateException e) {
+                  // The surface can disappear during a launcher or preview transition.
+                } finally {
+                  if (canvas != null) {
+                    try { holder.unlockCanvasAndPost(canvas); }
+                    catch (IllegalArgumentException | IllegalStateException e) { /* no stale surface */ }
+                  }
+                }
+              }
+
+              private void render(Canvas canvas) {
+                canvas.drawColor(BACKGROUND);
+
+                final float width = canvas.getWidth();
+                final float height = canvas.getHeight();
+                final float density = getResources().getDisplayMetrics().density;
+                final float pad = Math.max(12f * density, width * .077f);
+                final float left = Math.min(pad, width * .14f);
+                final float right = width - left;
+                final float top = height * .30f;
+                final float bottom = height * .76f;
+                final float row = 29f * density;
+                final int accent = prefs.getBoolean(TerminalWallpaperSettings.GREEN, false) ? GREEN : RED;
+
+                text.setColor(accent);
+                text.setTextSize(Math.min(17f * density, width * .046f));
+                text.setFakeBoldText(true);
+                canvas.drawText(">_ KAIKYSEC", left, top - row * .85f, text);
+                text.setFakeBoldText(false);
+
+                rule.setColor(accent);
+                rule.setAlpha(95);
+                canvas.drawRect(left, top - row * .5f, Math.min(right, left + 84f * density),
+                    top - row * .5f + Math.max(1f, density), rule);
+                canvas.save();
+                canvas.clipRect(left, top, right, bottom);
+                text.setTextSize(Math.min(14f * density, width * .043f));
+                final float dpRows = positionDp / 29f;
+                final int first = (int) dpRows;
+                final float shift = (dpRows - first) * row;
+                final int count = Math.min(COMMANDS.length, (int) ((bottom - top) / row) + 2);
+                for (int i = 0; i < count; i++) {
+                  final int index = (first + i) % COMMANDS.length;
+                  final float y = top + row * .74f + i * row - shift;
+                  text.setColor(i % 4 == 0 ? accent : DIM_TEXT);
+                  final String line = COMMANDS[index];
+                  final int fit = text.breakText(line, true, right - left, null);
+                  if (fit > 0) canvas.drawText(line, 0, fit, left, y, text);
+                }
+                canvas.restore();
+              }
+            }
+          }
+          KAIKYFILE10
+          mkdir -p "res/xml"
+          cat > res/xml/kaikysec_wallpaper.xml <<'KAIKYFILE11'
+          <?xml version="1.0" encoding="utf-8"?>
+          <wallpaper xmlns:android="http://schemas.android.com/apk/res/android"
+              android:thumbnail="@drawable/kaikysec" />
+          KAIKYFILE11
+      - name: Compile and inspect unsigned Android APK
+        shell: bash
+        run: |
+          SDK=$ANDROID_HOME
+          TOOLS="$SDK/build-tools/35.0.0"
+          PLATFORM="$SDK/platforms/android-35/android.jar"
+          if ! test -x "$TOOLS/aapt2" || ! test -f "$PLATFORM"; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0' 'platforms;android-35'; fi
+          "$TOOLS/aapt2" compile --dir res -o resources.zip
+          mkdir -p gen release-classes qa-classes dex-release dex-qa
+          build() {
+            "$TOOLS/aapt2" link -I "$PLATFORM" --manifest "$1" --java gen -A assets -o packed.apk resources.zip
+            local mode="$2"
+            local -a java=(MainActivity.java KaikyWidgetProvider.java TerminalWallpaperService.java TerminalWallpaperSettings.java)
+            if [[ "$mode" = qa ]]; then java+=(WidgetQaActivity.java); fi
+            javac --release 8 -encoding UTF-8 -cp "$PLATFORM" -d "${mode}-classes" "${java[@]}" $(find gen -name R.java)
+            jar cf classes.jar -C "${mode}-classes" .
+            "$TOOLS/d8" --min-api 26 --lib "$PLATFORM" --output "dex-${mode}" classes.jar
+            zip -q -j packed.apk "dex-${mode}/classes.dex"
+            "$TOOLS/zipalign" -f -p 4 packed.apk "$3"
+            rm -f packed.apk
+          }
+          build AndroidManifest.xml release out/KaikySec-Trilha-1.1.0-preview.1-Android-unsigned.apk
+          grep -q 'android:allowBackup="false"' AndroidManifest.xml
+          ! grep -q 'android.permission.INTERNET' AndroidManifest.xml
+          "$TOOLS/aapt2" dump badging out/KaikySec-Trilha-1.1.0-preview.1-Android-unsigned.apk > out/android-metadata.txt
+          grep -q "application-label:'KaikySec Trilha'" out/android-metadata.txt
+          grep -q 'application-icon-.*kaikysec.png' out/android-metadata.txt
+          sed -e 's/<application /<application android:debuggable="true" /' -e 's@</application>@<activity android:name=".WidgetQaActivity" android:exported="true" /></application>@' AndroidManifest.xml > Debug.xml
+          build Debug.xml qa qa-unsigned.apk
+          keytool -genkeypair -noprompt -keystore /tmp/qa-only.jks -alias qa -storepass testing-only -keypass testing-only -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=KaikySec Emulator Test Only'
+          "$TOOLS/apksigner" sign --ks /tmp/qa-only.jks --ks-pass pass:testing-only --out qa.apk qa-unsigned.apk
+          rm /tmp/qa-only.jks
+          (cd out; sha256sum *unsigned.apk > SHA256SUMS-android-unsigned.txt)
+      - name: Install and exercise on an offline Android 15 emulator
+        shell: bash
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'emulator' "$IMAGE"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/kaikysec-android-home"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name kaikysec-smoke --package "$IMAGE" --device pixel_2 --path "$ANDROID_AVD_HOME/kaikysec-smoke.avd"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx kaikysec-smoke
+          "$ANDROID_HOME/emulator/emulator" -avd kaikysec-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 >/tmp/emu.log 2>&1 &
+          timeout 150 adb wait-for-device || { cat /tmp/emu.log; exit 1; }
+          timeout 150 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+          adb shell wm size 720x1600
+          adb shell wm density 320
+          adb shell input keyevent 82
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb install qa.apk
+          adb shell am start -W -n "$PACKAGE/.MainActivity"
+          for i in $(seq 1 18); do
+            pid=$(adb shell pidof -s "$PACKAGE" | tr -d '\r')
+            if [ -n "$pid" ]; then adb forward tcp:9227 localabstract:webview_devtools_remote_$pid; fi
+            if curl -fsS http://127.0.0.1:9227/json/list | grep -q 'appassets.androidplatform.net'; then break; fi
+            sleep 2
+          done
+          cat > smoke.cjs <<'EOF'
+          const assert=require('node:assert/strict');
+          const wait=ms=>new Promise(r=>setTimeout(r,ms));
+          async function test(){
+            const pages=await (await fetch('http://127.0.0.1:9227/json/list')).json();
+            const page=pages.find(p=>p.url.startsWith('https://appassets.androidplatform.net/trilha.html'));
+            assert.ok(page,'activity loaded packaged assets');
+            const ws=new WebSocket(page.webSocketDebuggerUrl);
+            await new Promise((ok,fail)=>{ws.onopen=ok;ws.onerror=fail;});
+            let id=0;const pending=new Map();
+            ws.onmessage=e=>{const m=JSON.parse(e.data);if(pending.has(m.id)){pending.get(m.id)(m);pending.delete(m.id);}};
+            const call=async(method,params={})=>{
+              const key=++id, response=await new Promise(resolve=>{pending.set(key,resolve);ws.send(JSON.stringify({id:key,method,params}));});
+              assert.ok(!response.error,JSON.stringify(response.error));return response.result;
+            };
+            const js=async expression=>{
+              const x=await call('Runtime.evaluate',{expression,returnByValue:true});assert.ok(!x.exceptionDetails,JSON.stringify(x.exceptionDetails));return x.result.value;
+            };
+            await call('Page.reload');
+            let count;
+            for(let i=0;i<30 && count!==56;i++){await wait(350);count=await js('document.querySelectorAll(".challenge-card").length');}
+            assert.equal(count,56);
+            assert.equal(await js('document.title'),'KaikySec Trilha');
+            assert.equal(await js('Boolean(document.querySelector("#comece-aqui")) && document.documentElement.scrollWidth <= innerWidth + 1'),true);
+            assert.equal(await js('(()=>{document.getElementById("guided-timer").click();const d=document.getElementById("pomodoro"); const r=d.open;document.getElementById("pom-close").click();return r;})()'),true);
+            assert.equal(await js('(()=>{const c=document.querySelector(".challenge-card");c.querySelector("details").open=true;const checkbox=c.querySelector("input[type=checkbox]");checkbox.click();const note=c.querySelector("textarea");note.value="Reflexão offline Android";note.dispatchEvent(new Event("input",{bubbles:true}));return checkbox.checked;})()'),true);
+            await wait(450);await call('Page.reload');await wait(1000);
+            assert.equal(await js('document.querySelector(".challenge-card input[type=checkbox]").checked'),true);
+            assert.equal(await js('Array.from(document.querySelectorAll(".challenge-card textarea")).some(t=>t.value==="Reflexão offline Android")'),true);
+            const selectTheme = (value) => js(`(()=>{const el=document.querySelector("#site-theme");el.value=${JSON.stringify(value)};el.dispatchEvent(new Event("change",{bubbles:true}));return document.documentElement.dataset.theme})()`);
+            assert.equal(await selectTheme('green'),'green');
+            await wait(400);
+            assert.equal(await selectTheme('red'),'red');
+            assert.equal(await js('(()=>{const b=document.querySelector("#ch .it [data-s=\"2\"]"); if(!b)return false;b.click();return !!document.querySelector("#ch .it.s2");})()'),true);
+            await wait(700);
+            assert.equal(await js('parseInt(document.getElementById("pct").textContent,10)>0'),true);
+            await js('location.hash="#fase-02"'); await wait(750);
+            assert.equal(await js('Boolean(document.querySelector("#fase-02.ph"))'),true);
+            assert.equal(await js('document.querySelector("#instalar-app").textContent.includes("atualizações do APK são manuais")'),true);
+            ws.close();console.log('Android API 35: native install and startup with airplane mode, 56 challenges, Pomodoro, viewport, progress/reflection persistence and update help passed');
+          }
+          setTimeout(()=>{console.error('QA deadline');process.exit(1);},45000).unref();
+          test().catch(e=>{console.error(e);process.exit(1);});
+          EOF
+          node --experimental-websocket smoke.cjs
+          adb shell run-as "$PACKAGE" cat shared_prefs/kaiky_study_widget.xml > /tmp/kaiky-widget-pref.xml
+          python3 - <<'PY'
+          import xml.etree.ElementTree as E
+          v={x.attrib['name']:x.attrib.get('value',x.text) for x in E.parse('/tmp/kaiky-widget-pref.xml').getroot()}
+          assert v['phase']=='2' and int(v['percent'])>0 and bool(v['next'])
+          print('Widget updated with real phase and progress.')
+          PY
+          adb shell appwidget grantbind --package "$PACKAGE" --user 0
+          adb shell am start -W -n "$PACKAGE/.WidgetQaActivity"
+          sleep 2
+          adb logcat -d -s KaikyWidgetQa:I > out/widget-qa.txt
+          for match in SIZE_150x79 SIZE_205x110 SIZE_285x165 BOUND_APPWIDGET; do grep -q "$match" out/widget-qa.txt; done
+          adb exec-out screencap -p > out/widgets-qa.png
+          adb shell am start -W -n "$PACKAGE/.WidgetQaActivity" --ei qa_tap 1
+          sleep 1
+          adb shell am start -W -n "$PACKAGE/.WidgetQaActivity" --ei qa_tap 2
+          sleep 1
+          adb logcat -d -s KaikyWidgetQa:I > out/widget-qa.txt
+          grep -q PENDING_INTENT_1 out/widget-qa.txt
+          grep -q PENDING_INTENT_2 out/widget-qa.txt
+          grep -q 'appassets.androidplatform.net/trilha.html#fase-02' <(curl -fsS http://127.0.0.1:9227/json/list)
+          node --experimental-websocket - <<'JS'
+          (async()=>{const p=(await (await fetch('http://127.0.0.1:9227/json/list')).json()).find(x=>x.url.endsWith('#fase-02')); if(!p)throw Error('wrong phase'); const w=new WebSocket(p.webSocketDebuggerUrl);await new Promise((ok,fail)=>{w.onopen=ok;w.onerror=fail;});const observed=await new Promise(resolve=>{w.onmessage=e=>resolve(JSON.parse(e.data));w.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'document.querySelector("#pomodoro").open',returnByValue:true}}));});w.close();if(!observed.result?.result?.value)throw Error('Pomodoro not opened from widget');console.log('Quick Pomodoro opened in phase 02');})().catch(e=>{console.error(e);process.exit(1);});
+          JS
+          bash qa-wallpaper.sh
+          adb exec-out screencap -p > out/android-qa.png
+          ! adb logcat -d -b crash | grep -q "$PACKAGE"
+      - name: Save only release candidate and verification evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kaikysec-android-terminal-verified-unsigned
+          path: out/*
+          retention-days: 1
+          if-no-files-found: error
+

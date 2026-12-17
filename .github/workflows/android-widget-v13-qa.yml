@@ -1,0 +1,400 @@
+name: KaikySec Android Widget QA
+on:
+  push:
+    branches: [qa/widget-v13-native]
+    paths: ['.github/workflows/android-widget-v13-qa.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  widget:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PACKAGE: br.com.nullspecterk.kaikysectrilha
+      IMAGE: system-images;android-35;google_apis;x86_64
+    steps:
+      - name: Compile the existing widget and QA host
+        shell: bash
+        run: |
+          mkdir -p src gen classes dex evidence
+          mkdir -p 'res/layout'
+          cat > 'res/layout/kaiky_study_widget.xml' <<'SRC0'
+          <?xml version="1.0" encoding="utf-8"?>
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/kaiky_widget_root"
+            android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/kaiky_widget_background"
+            android:clipToOutline="true">
+            <ImageView android:id="@+id/kaiky_widget_scanlines" android:layout_width="match_parent"
+                android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY"
+                android:src="@drawable/kaiky_widget_scanlines_red" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+                android:orientation="vertical" android:gravity="center_vertical"
+                android:paddingHorizontal="8dp" android:paddingVertical="3dp">
+            <TextView android:id="@+id/kaiky_widget_brand" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="2dp" android:visibility="visible" android:fontFamily="monospace" android:textStyle="bold" android:textSize="11sp" android:includeFontPadding="false" android:textColor="#FF8592" android:text="@string/kaiky_widget_brand" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+              <LinearLayout android:id="@+id/kaiky_widget_study" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                <TextView android:id="@+id/kaiky_widget_phase" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="monospace" android:textStyle="bold" android:textSize="11sp" android:includeFontPadding="false" android:ellipsize="end" android:maxLines="1" android:text="@string/kaiky_widget_preview_header" android:textColor="#FF8592" />
+                <TextView android:id="@+id/kaiky_widget_phase_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:visibility="gone" android:includeFontPadding="false" android:ellipsize="end" android:maxLines="1" android:textSize="12sp" android:textColor="#C5C5CD" />
+                <TextView android:id="@+id/kaiky_widget_next" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:maxLines="2" android:ellipsize="end" android:includeFontPadding="false" android:textSize="11sp" android:textColor="#F5F2F6" android:text="@string/kaiky_widget_initial_next" />
+              </LinearLayout>
+              <TextView android:id="@+id/kaiky_widget_timer" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="6dp" android:gravity="center" android:fontFamily="monospace" android:textStyle="bold" android:textSize="11sp" android:maxLines="1" android:includeFontPadding="false" android:text="@string/kaiky_widget_timer_label" android:textColor="#FF8592" android:background="@drawable/kaiky_widget_timer_background" android:contentDescription="@string/kaiky_widget_timer_description" />
+            </LinearLayout>
+            <TextView android:id="@+id/kaiky_widget_terminal" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="1dp"
+                android:importantForAccessibility="no" android:fontFamily="monospace" android:textSize="10sp"
+                android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+                android:text="@string/kaiky_widget_terminal_preview" android:textColor="#FF8592" />
+            <TextView android:id="@+id/kaiky_widget_terminal_detail" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:importantForAccessibility="no" android:fontFamily="monospace"
+                android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+                android:textSize="10sp" android:textColor="#D9CCD6" android:text="@string/kaiky_widget_terminal_detail" />
+            <TextView android:id="@+id/kaiky_widget_terminal_extra" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:importantForAccessibility="no" android:fontFamily="monospace"
+                android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:visibility="gone"
+                android:textSize="10sp" android:textColor="#D9CCD6" android:text="@string/kaiky_widget_terminal_detail" />
+            <ProgressBar android:id="@+id/kaiky_widget_progress_red" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="3dp" android:max="100" android:importantForAccessibility="no" android:progressTint="#FF8592" android:progressBackgroundTint="#3E292F" />
+            <ProgressBar android:id="@+id/kaiky_widget_progress_green" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="3dp" android:max="100" android:visibility="gone" android:importantForAccessibility="no" android:progressTint="#7CE5A5" android:progressBackgroundTint="#263B32" />
+            </LinearLayout>
+          </FrameLayout>
+          SRC0
+          mkdir -p 'res/xml'
+          cat > 'res/xml/kaiky_study_widget_info.xml' <<'SRC1'
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="145dp" android:minHeight="78dp" android:minResizeWidth="145dp" android:minResizeHeight="78dp"
+              android:targetCellWidth="3" android:targetCellHeight="2" android:initialLayout="@layout/kaiky_study_widget"
+              android:previewLayout="@layout/kaiky_study_widget" android:resizeMode="horizontal|vertical"
+              android:updatePeriodMillis="1800000" android:widgetCategory="home_screen"/>
+          SRC1
+          mkdir -p 'res/drawable'
+          cat > 'res/drawable/kaiky_widget_scanlines_red.xml' <<'SRC2'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="300dp" android:height="160dp" android:viewportWidth="300" android:viewportHeight="160">
+            <path android:fillColor="#32FF425C" android:pathData="M0,4h300v1.5h-300z M0,10h300v1.5h-300z M0,16h300v1.5h-300z M0,22h300v1.5h-300z M0,28h300v1.5h-300z M0,34h300v1.5h-300z M0,40h300v1.5h-300z M0,46h300v1.5h-300z M0,52h300v1.5h-300z M0,58h300v1.5h-300z M0,64h300v1.5h-300z M0,70h300v1.5h-300z M0,76h300v1.5h-300z M0,82h300v1.5h-300z M0,88h300v1.5h-300z M0,94h300v1.5h-300z M0,100h300v1.5h-300z M0,106h300v1.5h-300z M0,112h300v1.5h-300z M0,118h300v1.5h-300z M0,124h300v1.5h-300z M0,130h300v1.5h-300z M0,136h300v1.5h-300z M0,142h300v1.5h-300z M0,148h300v1.5h-300z M0,154h300v1.5h-300z" />
+          </vector>
+          SRC2
+          mkdir -p 'res/drawable'
+          cat > 'res/drawable/kaiky_widget_scanlines_green.xml' <<'SRC3'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="300dp" android:height="160dp" android:viewportWidth="300" android:viewportHeight="160">
+            <path android:fillColor="#327CE5A5" android:pathData="M0,4h300v1.5h-300z M0,10h300v1.5h-300z M0,16h300v1.5h-300z M0,22h300v1.5h-300z M0,28h300v1.5h-300z M0,34h300v1.5h-300z M0,40h300v1.5h-300z M0,46h300v1.5h-300z M0,52h300v1.5h-300z M0,58h300v1.5h-300z M0,64h300v1.5h-300z M0,70h300v1.5h-300z M0,76h300v1.5h-300z M0,82h300v1.5h-300z M0,88h300v1.5h-300z M0,94h300v1.5h-300z M0,100h300v1.5h-300z M0,106h300v1.5h-300z M0,112h300v1.5h-300z M0,118h300v1.5h-300z M0,124h300v1.5h-300z M0,130h300v1.5h-300z M0,136h300v1.5h-300z M0,142h300v1.5h-300z M0,148h300v1.5h-300z M0,154h300v1.5h-300z" />
+          </vector>
+          SRC3
+          mkdir -p 'res/drawable'
+          cat > 'res/drawable/kaiky_widget_background.xml' <<'SRC4'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#0A0A0D"/><stroke android:width="1dp" android:color="#554F5E"/><corners android:radius="14dp"/></shape>
+          SRC4
+          mkdir -p 'res/drawable'
+          cat > 'res/drawable/kaiky_widget_timer_background.xml' <<'SRC5'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#17151C"/><stroke android:width="1dp" android:color="#746C7C"/><corners android:radius="9dp"/></shape>
+          SRC5
+          mkdir -p 'res/values'
+          cat > 'res/values/kaiky_widget_strings.xml' <<'SRC6'
+          <resources>
+          <string name="kaiky_widget_brand">&gt;_ KAIKYSEC</string>
+          <string name="kaiky_widget_initial_header" formatted="false">Fase 01 · 0%</string>
+          <string name="kaiky_widget_phase_progress">Fase %1$s · %2$d%%</string>
+          <string name="kaiky_widget_initial_phase">Linux</string>
+          <string name="kaiky_widget_initial_next">Começar o básico de Linux</string>
+          <string name="kaiky_widget_generic_next">Continuar a fase</string>
+          <string name="kaiky_widget_timer_label">Foco</string>
+          <string name="kaiky_widget_timer_description">Abrir Pomodoro</string>
+          <string name="kaiky_widget_compact_phase">&gt; F%1$s %2$d%%</string>
+          <string name="kaiky_widget_preview_header" formatted="false">Fase 01 · 0%</string>
+          <string name="kaiky_widget_terminal_preview">$ cd fase-01 ▌</string>
+          <string name="kaiky_widget_terminal_phase">$ cd fase-%1$s ▌</string>
+          <string name="kaiky_widget_terminal_status">$ cat trilha.md _</string>
+          <string name="kaiky_widget_study_description">%1$s. Próximo estudo: %2$s. Abrir a fase.</string>
+          <string name="kaiky_widget_terminal_detail">$ cat proximo.md</string>
+          <string name="kaiky_widget_terminal_extra">$ status %1$d%%</string>
+          </resources>
+          SRC6
+          mkdir -p 'src'
+          cat > 'src/KaikyWidgetProvider.java' <<'SRC7'
+          package br.com.nullspecterk.kaikysectrilha;
+          import android.app.PendingIntent;
+          import android.appwidget.*;
+          import android.content.*;
+          import android.os.Bundle;
+          import android.os.PowerManager;
+          import android.os.SystemClock;
+          import android.provider.Settings;
+          import android.util.TypedValue;
+          import android.view.View;
+          import android.widget.RemoteViews;
+          import java.util.Locale;
+          public final class KaikyWidgetProvider extends AppWidgetProvider {
+              public static final String EXTRA_PHASE="br.com.nullspecterk.kaikysectrilha.extra.WIDGET_PHASE";
+              public static final String EXTRA_OPEN_POMODORO="br.com.nullspecterk.kaikysectrilha.extra.WIDGET_POMODORO";
+              private static final String PREFS="kaiky_study_widget";
+              private static final int RED=0xFFFF8592,GREEN=0xFF7CE5A5;
+              private static final long MIN_VARIATION_MS=1_800_000L;
+              private static SharedPreferences preferences(Context c){return c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
+              private static int clamp(int v,int min,int max){return Math.max(min,Math.min(max,v));}
+              private static String clean(String val,int max){
+                 if(val==null)return "";
+                 String s=val.replaceAll("[\\p{Cntrl}\\p{Cf}]"," ").replaceAll("\\s+"," ").trim();
+                 return s.codePointCount(0,s.length())<=max?s:s.substring(0,s.offsetByCodePoints(0,max)).trim();
+              }
+              public static void updateStudyState(Context c,int phase,String title,String next,int pct,boolean green){
+                  SharedPreferences p=preferences(c);
+                  int n=clamp(phase,1,14),percent=clamp(pct,0,100);
+                  String t=clean(title,64),s=clean(next,100);
+                  if(p.getInt("phase",1)==n && p.getInt("percent",0)==percent && p.getBoolean("green",false)==green
+                     && p.getString("title","").equals(t) && p.getString("next","").equals(s))return;
+                  p.edit().putInt("phase",n).putInt("percent",percent).putString("title",t).putString("next",s).putBoolean("green",green).apply();
+                  refresh(c);
+              }
+              public static void refresh(Context c){
+                  AppWidgetManager m=AppWidgetManager.getInstance(c);
+                  for(int id:m.getAppWidgetIds(new ComponentName(c,KaikyWidgetProvider.class)))render(c,m,id,m.getAppWidgetOptions(id));
+              }
+              private static boolean allowVariation(Context c) {
+                  PowerManager power=c.getSystemService(PowerManager.class);
+                  return power!=null&&power.isInteractive()&&!power.isPowerSaveMode()&&
+                      Settings.Global.getFloat(c.getContentResolver(),Settings.Global.ANIMATOR_DURATION_SCALE,1f)>0f;
+              }
+              private static void advanceOnHostUpdate(Context c) {
+                  if(!allowVariation(c))return;
+                  SharedPreferences p=preferences(c);
+                  long now=SystemClock.elapsedRealtime(),last=p.getLong("terminal_tick",-1L);
+                  if(last<0L||last>now) {
+                      p.edit().putLong("terminal_tick",now).apply();
+                  } else if(now-last>=MIN_VARIATION_MS) {
+                      p.edit().putLong("terminal_tick",now)
+                       .putBoolean("terminal_alternate",!p.getBoolean("terminal_alternate",false)).apply();
+                  }
+              }
+              @Override public void onUpdate(Context c,AppWidgetManager m,int[] ids){
+                  if(ids.length>0)advanceOnHostUpdate(c);
+                  for(int id:ids)render(c,m,id,m.getAppWidgetOptions(id));
+              }
+              @Override public void onAppWidgetOptionsChanged(Context c,AppWidgetManager m,int id,Bundle options){
+                  super.onAppWidgetOptionsChanged(c,m,id,options);
+                  render(c,m,id,options);
+              }
+              private static void render(Context c,AppWidgetManager m,int id,Bundle o){
+                  int w=o==null?0:o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
+                  int h=o==null?0:o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT);
+                  m.updateAppWidget(id,views(c,w,h));
+              }
+              public static RemoteViews views(Context c,int w,int h){
+                  SharedPreferences p=preferences(c);
+                  int phase=clamp(p.getInt("phase",1),1,14),pct=clamp(p.getInt("percent",0),0,100);
+                  boolean green=p.getBoolean("green",false);
+                  int accent=green?GREEN:RED;
+                  String title=p.getString("title","");
+                  if(title.isEmpty()&&phase==1)title=c.getString(R.string.kaiky_widget_initial_phase);
+                  String next=p.getString("next","");
+                  if(next.isEmpty())next=c.getString(phase==1?R.string.kaiky_widget_initial_next:R.string.kaiky_widget_generic_next);
+                  boolean medium=w>=190&&h>=96,large=w>=260&&h>=142;
+                  float textScale=c.getResources().getConfiguration().fontScale;
+                  boolean tightText=textScale>1.25f&&h<100;
+                  boolean showDetail=medium&&h>=96+(textScale>1.4f?20:0);
+                  boolean showExtra=large&&h>=142+(textScale>1.4f?20:0);
+                  boolean alternate=allowVariation(c)&&p.getBoolean("terminal_alternate",false);
+                  String phaseLabel=String.format(Locale.ROOT,"%02d",phase);
+                  String phaseAndProgress=c.getString(R.string.kaiky_widget_phase_progress,phaseLabel,pct);
+                  RemoteViews rv=new RemoteViews(c.getPackageName(),R.layout.kaiky_study_widget);
+                  rv.setTextViewText(R.id.kaiky_widget_phase,medium?phaseAndProgress:
+                      c.getString(R.string.kaiky_widget_compact_phase,phaseLabel,pct));
+                  rv.setTextColor(R.id.kaiky_widget_phase,accent);
+                  rv.setTextColor(R.id.kaiky_widget_timer,accent);
+                  rv.setTextViewText(R.id.kaiky_widget_phase_title,title);
+                  rv.setViewVisibility(R.id.kaiky_widget_phase_title,large&&!title.isEmpty()?View.VISIBLE:View.GONE);
+                  rv.setTextViewText(R.id.kaiky_widget_next,next);
+                  rv.setInt(R.id.kaiky_widget_next,"setMaxLines",tightText?1:2);
+                  rv.setTextViewTextSize(R.id.kaiky_widget_next,TypedValue.COMPLEX_UNIT_SP,large?15f:medium?13f:11f);
+                  rv.setViewVisibility(R.id.kaiky_widget_brand,medium?View.VISIBLE:View.GONE);
+                  rv.setTextColor(R.id.kaiky_widget_brand,accent);
+                  rv.setImageViewResource(R.id.kaiky_widget_scanlines,green?
+                      R.drawable.kaiky_widget_scanlines_green:R.drawable.kaiky_widget_scanlines_red);
+                  rv.setTextColor(R.id.kaiky_widget_terminal,accent);
+                  rv.setTextViewText(R.id.kaiky_widget_terminal,alternate?
+                      c.getString(R.string.kaiky_widget_terminal_status):
+                      c.getString(R.string.kaiky_widget_terminal_phase,phaseLabel));
+                  rv.setViewVisibility(R.id.kaiky_widget_terminal,View.VISIBLE);
+                  rv.setViewVisibility(R.id.kaiky_widget_terminal_detail,showDetail?View.VISIBLE:View.GONE);
+                  rv.setViewVisibility(R.id.kaiky_widget_terminal_extra,showExtra?View.VISIBLE:View.GONE);
+                  rv.setTextViewText(R.id.kaiky_widget_terminal_extra,c.getString(R.string.kaiky_widget_terminal_extra,pct));
+                  rv.setContentDescription(R.id.kaiky_widget_study,c.getString(
+                      R.string.kaiky_widget_study_description,phaseAndProgress,next));
+                  rv.setProgressBar(R.id.kaiky_widget_progress_red,100,pct,false);
+                  rv.setProgressBar(R.id.kaiky_widget_progress_green,100,pct,false);
+                  rv.setViewVisibility(R.id.kaiky_widget_progress_red,green?View.GONE:View.VISIBLE);
+                  rv.setViewVisibility(R.id.kaiky_widget_progress_green,green?View.VISIBLE:View.GONE);
+                  PendingIntent nextPhase=activity(c,phase,false);
+                  rv.setOnClickPendingIntent(R.id.kaiky_widget_root,nextPhase);
+                  rv.setOnClickPendingIntent(R.id.kaiky_widget_study,nextPhase);
+                  rv.setOnClickPendingIntent(R.id.kaiky_widget_timer,activity(c,phase,true));
+                  return rv;
+              }
+              private static PendingIntent activity(Context c,int phase,boolean pom){
+                  Intent i=new Intent(c,MainActivity.class)
+                      .setAction(pom?"br.com.nullspecterk.kaikysectrilha.POMODORO_FROM_WIDGET":"br.com.nullspecterk.kaikysectrilha.PHASE_FROM_WIDGET")
+                      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                      .putExtra(EXTRA_PHASE,phase).putExtra(EXTRA_OPEN_POMODORO,pom);
+                  return PendingIntent.getActivity(c,phase,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+              }
+          }
+          SRC7
+          mkdir -p 'src'
+          cat > 'src/WidgetQaActivity.java' <<'SRC8'
+          package br.com.nullspecterk.kaikysectrilha;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.util.Log;
+          import android.view.View;
+          import android.widget.FrameLayout;
+          import android.widget.LinearLayout;
+          import android.widget.ProgressBar;
+          import android.widget.RemoteViews;
+          import android.widget.ScrollView;
+          import android.widget.TextView;
+
+          /** Debug-only QA. Never packaged in signed release. */
+          public final class WidgetQaActivity extends Activity {
+            public void onCreate(Bundle state) {
+              super.onCreate(state);
+              final String tag="KaikyWidgetQa";
+              boolean green=getIntent().getBooleanExtra("green",false);
+              KaikyWidgetProvider.updateStudyState(this,2,"Redes e fundamentos","Curso de redes · conceitos essenciais",37,green);
+              ScrollView scroll=new ScrollView(this);
+              LinearLayout root=new LinearLayout(this);
+              root.setOrientation(LinearLayout.VERTICAL);
+              root.setPadding(dp(12),dp(9),dp(12),dp(9));
+              root.setBackgroundColor(0xff221e24);
+              scroll.addView(root);
+              setContentView(scroll);
+              int index=0;
+              for(int[] size:new int[][]{{150,79},{205,110},{285,165}}) {
+                int mode=index++;
+                FrameLayout wrap=new FrameLayout(this);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(size[0]),dp(size[1]));
+                lp.bottomMargin=dp(12);
+                root.addView(wrap,lp);
+                RemoteViews views=KaikyWidgetProvider.views(this,size[0],size[1]);
+                View row=views.apply(this,wrap);
+                wrap.addView(row,new FrameLayout.LayoutParams(-1,-1));
+                row.measure(View.MeasureSpec.makeMeasureSpec(dp(size[0]),View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(dp(size[1]),View.MeasureSpec.EXACTLY));
+                row.layout(0,0,dp(size[0]),dp(size[1]));
+                View focus=row.findViewById(R.id.kaiky_widget_timer);
+                TextView next=row.findViewById(R.id.kaiky_widget_next);
+                TextView term=row.findViewById(R.id.kaiky_widget_terminal);
+                View detail=row.findViewById(R.id.kaiky_widget_terminal_detail);
+                View extra=row.findViewById(R.id.kaiky_widget_terminal_extra);
+                ProgressBar progress=row.findViewById(green?R.id.kaiky_widget_progress_green:R.id.kaiky_widget_progress_red);
+                if(focus.getHeight()<dp(48) || next.getText().length()==0 || term.getVisibility()!=View.VISIBLE ||
+                   (detail.getVisibility()==View.VISIBLE)!=(mode>=1) || (extra.getVisibility()==View.VISIBLE)!=(mode>=2) ||
+                   progress.getProgress()!=37 || progress.getVisibility()!=View.VISIBLE ||
+                   progress.getBottom()>row.getHeight() || term.getTop()<0)
+                  throw new IllegalStateException("layout not verified: "+size[0]);
+                Log.i(tag,"VISUAL_REMOTE_VIEWS_"+size[0]+"x"+size[1]+" progress=37 theme="+(green?"green":"red"));
+                int tap=getIntent().getIntExtra("tap",0);
+                if(tap!=0 && mode==1){
+                  View target=tap==2?focus:row.findViewById(R.id.kaiky_widget_study);
+                  Log.i(tag,"PENDING_INTENT_"+tap+" result="+target.performClick());
+                }
+              }
+            }
+            private int dp(int x) { return Math.round(x*getResources().getDisplayMetrics().density); }
+          }
+          SRC8
+          mkdir -p 'src'
+          cat > 'src/MainActivity.java' <<'SRC9'
+          package br.com.nullspecterk.kaikysectrilha;
+          public final class MainActivity extends android.app.Activity {
+           public void onCreate(android.os.Bundle s) { super.onCreate(s); announced(getIntent()); }
+           protected void onNewIntent(android.content.Intent i){super.onNewIntent(i);announced(i);}
+           private void announced(android.content.Intent i) {
+            int p=i.getIntExtra(KaikyWidgetProvider.EXTRA_PHASE,0);
+            boolean f=i.getBooleanExtra(KaikyWidgetProvider.EXTRA_OPEN_POMODORO,false);
+            android.util.Log.i("KaikyWidgetQa","DELIVERED phase="+p+" focus="+f);
+            android.widget.TextView t=new android.widget.TextView(this);t.setText("Fase "+p+(f?" • Foco":""));setContentView(t);
+           }
+          }
+          SRC9
+          mkdir -p '.'
+          cat > 'AndroidManifest.xml' <<'SRC10'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.com.nullspecterk.kaikysectrilha">
+           <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+           <application android:label="KaikySec Trilha — teste de widget" android:theme="@android:style/Theme.Material.NoActionBar" android:debuggable="true">
+            <activity android:name=".WidgetQaActivity" android:exported="true" />
+            <activity android:name=".MainActivity" android:exported="false" android:launchMode="singleTop"/>
+            <receiver android:name=".KaikyWidgetProvider" android:exported="false" android:label="KaikySec · Trilha">
+             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+             <meta-data android:name="android.appwidget.provider" android:resource="@xml/kaiky_study_widget_info"/>
+            </receiver>
+           </application>
+          </manifest>
+          SRC10
+          TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          PLATFORM="$ANDROID_HOME/platforms/android-35/android.jar"
+          if ! [ -x "$TOOLS/aapt2" ] || ! [ -f "$PLATFORM" ]; then
+           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0' 'platforms;android-35'
+          fi
+          "$TOOLS/aapt2" compile --dir res -o resources.zip
+          "$TOOLS/aapt2" link -I "$PLATFORM" --manifest AndroidManifest.xml --java gen -o unsigned.apk resources.zip
+          javac --release 8 -encoding UTF-8 -cp "$PLATFORM" -d classes src/*.java $(find gen -name '*.java')
+          jar cf classes.jar -C classes .
+          "$TOOLS/d8" --min-api 26 --lib "$PLATFORM" --output dex classes.jar
+          zip -j unsigned.apk dex/classes.dex
+          "$TOOLS/zipalign" -f -p 4 unsigned.apk aligned.apk
+          keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/widget-test.p12" -alias qa -storepass ephemeral-only -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=KaikySec ephemeral QA'
+          "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/widget-test.p12" --ks-pass pass:ephemeral-only --out qa.apk aligned.apk
+          rm -f "$RUNNER_TEMP/widget-test.p12"
+      - name: Draw and exercise widget on Android 15
+        shell: bash
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          test -e /dev/kvm && sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'emulator' "$IMAGE"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/qa-home"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name widget-review --package "$IMAGE" --device pixel_2 --path "$ANDROID_AVD_HOME/widget-review.avd"
+          "$ANDROID_HOME/emulator/emulator" -avd widget-review -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > "$RUNNER_TEMP/emu.log" 2>&1 &
+          timeout 180 adb wait-for-device || { tail -60 "$RUNNER_TEMP/emu.log"; exit 1; }
+          timeout 180 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+          adb shell wm size 720x1600
+          adb shell wm density 320
+          adb shell input keyevent 82
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb install --no-incremental qa.apk
+          for green in false true; do
+            adb shell am force-stop "$PACKAGE"
+            adb logcat -c
+            adb shell am start -W -n "$PACKAGE/.WidgetQaActivity" --ez green "$green"
+            for _ in $(seq 1 12);do
+              adb logcat -d -s KaikyWidgetQa:I > "evidence/widget-$green.txt"
+              if [ "$(grep -c VISUAL_REMOTE_VIEWS "evidence/widget-$green.txt")" -ge 3 ]; then break; fi
+              sleep 1
+            done
+            adb exec-out screencap -p > "evidence/widget-$green.png"
+            for size in 150x79 205x110 285x165;do grep -q "VISUAL_REMOTE_VIEWS_${size}" "evidence/widget-$green.txt"; done
+          done
+          for tap in 1 2; do
+            adb shell am force-stop "$PACKAGE"
+            adb logcat -c
+            adb shell am start -W -n "$PACKAGE/.WidgetQaActivity" --ei tap "$tap"
+            sleep 2
+            adb logcat -d -s KaikyWidgetQa:I > "evidence/tap-$tap.txt"
+            grep -q "PENDING_INTENT_$tap result=true" "evidence/tap-$tap.txt"
+            if [ "$tap" = 1 ]; then
+              grep -q 'DELIVERED phase=2 focus=false' "evidence/tap-$tap.txt"
+            else
+              grep -q 'DELIVERED phase=2 focus=true' "evidence/tap-$tap.txt"
+            fi
+          done
+      - name: Save only screenshots and evidence (never the APK)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kaikysec-widget-v13-evidence
+          path: evidence/
+          retention-days: 3

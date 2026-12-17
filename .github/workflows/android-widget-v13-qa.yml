@@ -25,7 +25,7 @@ jobs:
             android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/kaiky_widget_background"
             android:clipToOutline="true">
             <ImageView android:id="@+id/kaiky_widget_scanlines" android:layout_width="match_parent"
-                android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY"
+                android:layout_height="match_parent" android:layout_margin="7dp" android:importantForAccessibility="no" android:scaleType="fitXY"
                 android:src="@drawable/kaiky_widget_scanlines_red" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
                 android:orientation="vertical" android:gravity="center_vertical"

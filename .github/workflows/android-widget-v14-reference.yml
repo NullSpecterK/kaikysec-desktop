@@ -1,0 +1,738 @@
+name: KaikySec Android Referencia QA
+on:
+  push:
+    branches: [qa/widget-v14-reference]
+    paths: ['.github/workflows/android-widget-v14-reference.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  widget:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PACKAGE: br.com.nullspecterk.kaikysectrilha
+      IMAGE: system-images;android-35;google_apis;x86_64
+    steps:
+      - name: Compile the existing widget and QA host
+        shell: bash
+        run: |
+          mkdir -p src gen classes dex evidence
+          mkdir -p 'res/drawable'
+          cat > 'res/drawable/kaiky_widget_background.xml' <<'SRC1'
+          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+            <item><shape><solid android:color="#08060A"/><stroke android:width="1dp" android:color="#57232F"/><corners android:radius="15dp"/></shape></item>
+            <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp"><shape><solid android:color="#0B090D"/><stroke android:width="1dp" android:color="#932D46"/><corners android:radius="14dp"/></shape></item>
+          </layer-list>
+          SRC1
+          mkdir -p 'res/drawable'
+          cat > 'res/drawable/kaiky_widget_local_led.xml' <<'SRC2'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+            <size android:width="5dp" android:height="5dp"/><solid android:color="#7CE5A5"/>
+          </shape>
+          SRC2
+          mkdir -p 'res/drawable'
+          cat > 'res/drawable/kaiky_widget_mission_background.xml' <<'SRC3'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#B809070B"/><stroke android:width="1dp" android:color="#53303A"/><corners android:radius="7dp"/></shape>
+          SRC3
+          mkdir -p 'res/drawable'
+          cat > 'res/drawable/kaiky_widget_progress_green.xml' <<'SRC4'
+          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+            <item android:id="@android:id/background"><bitmap android:src="@drawable/kaiky_widget_track_green" android:tileModeX="repeat" android:tileModeY="clamp"/></item>
+            <item android:id="@android:id/progress"><clip android:gravity="start" android:clipOrientation="horizontal"><bitmap android:src="@drawable/kaiky_widget_segment_green" android:tileModeX="repeat" android:tileModeY="clamp"/></clip></item>
+          </layer-list>
+          SRC4
+          mkdir -p 'res/drawable'
+          cat > 'res/drawable/kaiky_widget_progress_red.xml' <<'SRC5'
+          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+            <item android:id="@android:id/background"><bitmap android:src="@drawable/kaiky_widget_track_red" android:tileModeX="repeat" android:tileModeY="clamp"/></item>
+            <item android:id="@android:id/progress"><clip android:gravity="start" android:clipOrientation="horizontal"><bitmap android:src="@drawable/kaiky_widget_segment_red" android:tileModeX="repeat" android:tileModeY="clamp"/></clip></item>
+          </layer-list>
+          SRC5
+          mkdir -p 'res/drawable'
+          cat > 'res/drawable/kaiky_widget_scanlines_green.xml' <<'SRC6'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="300dp" android:height="170dp" android:viewportWidth="300" android:viewportHeight="170">
+            <path android:fillColor="#297CE5A5" android:pathData="M0,4h300v1.2h-300z M0,10h300v1.2h-300z M0,16h300v1.2h-300z M0,22h300v1.2h-300z M0,28h300v1.2h-300z M0,34h300v1.2h-300z M0,40h300v1.2h-300z M0,46h300v1.2h-300z M0,52h300v1.2h-300z M0,58h300v1.2h-300z M0,64h300v1.2h-300z M0,70h300v1.2h-300z M0,76h300v1.2h-300z M0,82h300v1.2h-300z M0,88h300v1.2h-300z M0,94h300v1.2h-300z M0,100h300v1.2h-300z M0,106h300v1.2h-300z M0,112h300v1.2h-300z M0,118h300v1.2h-300z M0,124h300v1.2h-300z M0,130h300v1.2h-300z M0,136h300v1.2h-300z M0,142h300v1.2h-300z M0,148h300v1.2h-300z M0,154h300v1.2h-300z M0,160h300v1.2h-300z M0,166h300v1.2h-300z" />
+          </vector>
+          SRC6
+          mkdir -p 'res/drawable'
+          cat > 'res/drawable/kaiky_widget_scanlines_red.xml' <<'SRC7'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="300dp" android:height="170dp" android:viewportWidth="300" android:viewportHeight="170">
+            <path android:fillColor="#29FF657D" android:pathData="M0,4h300v1.2h-300z M0,10h300v1.2h-300z M0,16h300v1.2h-300z M0,22h300v1.2h-300z M0,28h300v1.2h-300z M0,34h300v1.2h-300z M0,40h300v1.2h-300z M0,46h300v1.2h-300z M0,52h300v1.2h-300z M0,58h300v1.2h-300z M0,64h300v1.2h-300z M0,70h300v1.2h-300z M0,76h300v1.2h-300z M0,82h300v1.2h-300z M0,88h300v1.2h-300z M0,94h300v1.2h-300z M0,100h300v1.2h-300z M0,106h300v1.2h-300z M0,112h300v1.2h-300z M0,118h300v1.2h-300z M0,124h300v1.2h-300z M0,130h300v1.2h-300z M0,136h300v1.2h-300z M0,142h300v1.2h-300z M0,148h300v1.2h-300z M0,154h300v1.2h-300z M0,160h300v1.2h-300z M0,166h300v1.2h-300z" />
+          </vector>
+          SRC7
+          mkdir -p 'res/drawable'
+          cat > 'res/drawable/kaiky_widget_shield.xml' <<'SRC8'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="32" android:viewportHeight="32">
+            <path android:fillColor="#39111C" android:strokeColor="#FF536F" android:strokeWidth="1.8" android:strokeLineJoin="round" android:pathData="M16,2.6 L27,7.2 L27,16 C27,22 22.9,26 16,29 C9.1,26 5,22 5,16 L5,7.2 Z"/>
+            <path android:strokeColor="#FF8B9D" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M10,12.6 L14.6,16 L10,19.4 M17.6,20 L22.5,20"/>
+          </vector>
+          SRC8
+          mkdir -p 'res/drawable'
+          cat > 'res/drawable/kaiky_widget_skull.xml' <<'SRC9'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="40dp" android:height="34dp" android:autoMirrored="false" android:viewportWidth="16" android:viewportHeight="13">
+            <path android:fillColor="#E95C76" android:pathData="M4,0h0.81v0.77h-0.81z M5,0h0.81v0.77h-0.81z M6,0h0.81v0.77h-0.81z M7,0h0.81v0.77h-0.81z M8,0h0.81v0.77h-0.81z M9,0h0.81v0.77h-0.81z M10,0h0.81v0.77h-0.81z M11,0h0.81v0.77h-0.81z M2,1h0.81v0.77h-0.81z M3,1h0.81v0.77h-0.81z M4,1h0.81v0.77h-0.81z M5,1h0.81v0.77h-0.81z M6,1h0.81v0.77h-0.81z M7,1h0.81v0.77h-0.81z M8,1h0.81v0.77h-0.81z M9,1h0.81v0.77h-0.81z M10,1h0.81v0.77h-0.81z M11,1h0.81v0.77h-0.81z M12,1h0.81v0.77h-0.81z M13,1h0.81v0.77h-0.81z M1,2h0.81v0.77h-0.81z M2,2h0.81v0.77h-0.81z M3,2h0.81v0.77h-0.81z M4,2h0.81v0.77h-0.81z M5,2h0.81v0.77h-0.81z M6,2h0.81v0.77h-0.81z M7,2h0.81v0.77h-0.81z M8,2h0.81v0.77h-0.81z M9,2h0.81v0.77h-0.81z M10,2h0.81v0.77h-0.81z M11,2h0.81v0.77h-0.81z M12,2h0.81v0.77h-0.81z M13,2h0.81v0.77h-0.81z M14,2h0.81v0.77h-0.81z M0,3h0.81v0.77h-0.81z M1,3h0.81v0.77h-0.81z M2,3h0.81v0.77h-0.81z M3,3h0.81v0.77h-0.81z M4,3h0.81v0.77h-0.81z M6,3h0.81v0.77h-0.81z M7,3h0.81v0.77h-0.81z M8,3h0.81v0.77h-0.81z M9,3h0.81v0.77h-0.81z M11,3h0.81v0.77h-0.81z M12,3h0.81v0.77h-0.81z M13,3h0.81v0.77h-0.81z M14,3h0.81v0.77h-0.81z M15,3h0.81v0.77h-0.81z M0,4h0.81v0.77h-0.81z M1,4h0.81v0.77h-0.81z M2,4h0.81v0.77h-0.81z M3,4h0.81v0.77h-0.81z M7,4h0.81v0.77h-0.81z M8,4h0.81v0.77h-0.81z M12,4h0.81v0.77h-0.81z M13,4h0.81v0.77h-0.81z M14,4h0.81v0.77h-0.81z M15,4h0.81v0.77h-0.81z M0,5h0.81v0.77h-0.81z M1,5h0.81v0.77h-0.81z M2,5h0.81v0.77h-0.81z M8,5h0.81v0.77h-0.81z M13,5h0.81v0.77h-0.81z M14,5h0.81v0.77h-0.81z M15,5h0.81v0.77h-0.81z M0,6h0.81v0.77h-0.81z M1,6h0.81v0.77h-0.81z M2,6h0.81v0.77h-0.81z M3,6h0.81v0.77h-0.81z M7,6h0.81v0.77h-0.81z M8,6h0.81v0.77h-0.81z M12,6h0.81v0.77h-0.81z M13,6h0.81v0.77h-0.81z M14,6h0.81v0.77h-0.81z M15,6h0.81v0.77h-0.81z M0,7h0.81v0.77h-0.81z M1,7h0.81v0.77h-0.81z M2,7h0.81v0.77h-0.81z M3,7h0.81v0.77h-0.81z M4,7h0.81v0.77h-0.81z M5,7h0.81v0.77h-0.81z M7,7h0.81v0.77h-0.81z M8,7h0.81v0.77h-0.81z M10,7h0.81v0.77h-0.81z M11,7h0.81v0.77h-0.81z M12,7h0.81v0.77h-0.81z M13,7h0.81v0.77h-0.81z M14,7h0.81v0.77h-0.81z M15,7h0.81v0.77h-0.81z M1,8h0.81v0.77h-0.81z M2,8h0.81v0.77h-0.81z M3,8h0.81v0.77h-0.81z M4,8h0.81v0.77h-0.81z M5,8h0.81v0.77h-0.81z M10,8h0.81v0.77h-0.81z M11,8h0.81v0.77h-0.81z M12,8h0.81v0.77h-0.81z M13,8h0.81v0.77h-0.81z M14,8h0.81v0.77h-0.81z M2,9h0.81v0.77h-0.81z M3,9h0.81v0.77h-0.81z M4,9h0.81v0.77h-0.81z M5,9h0.81v0.77h-0.81z M6,9h0.81v0.77h-0.81z M7,9h0.81v0.77h-0.81z M8,9h0.81v0.77h-0.81z M9,9h0.81v0.77h-0.81z M10,9h0.81v0.77h-0.81z M11,9h0.81v0.77h-0.81z M12,9h0.81v0.77h-0.81z M13,9h0.81v0.77h-0.81z M4,10h0.81v0.77h-0.81z M5,10h0.81v0.77h-0.81z M7,10h0.81v0.77h-0.81z M8,10h0.81v0.77h-0.81z M10,10h0.81v0.77h-0.81z M11,10h0.81v0.77h-0.81z M4,11h0.81v0.77h-0.81z M5,11h0.81v0.77h-0.81z M7,11h0.81v0.77h-0.81z M8,11h0.81v0.77h-0.81z M10,11h0.81v0.77h-0.81z M11,11h0.81v0.77h-0.81z M4,12h0.81v0.77h-0.81z M5,12h0.81v0.77h-0.81z M6,12h0.81v0.77h-0.81z M7,12h0.81v0.77h-0.81z M8,12h0.81v0.77h-0.81z M9,12h0.81v0.77h-0.81z M10,12h0.81v0.77h-0.81z M11,12h0.81v0.77h-0.81z"/>
+          </vector>
+          SRC9
+          mkdir -p 'res/drawable'
+          cat > 'res/drawable/kaiky_widget_skull_glitch.xml' <<'SRC10'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="40dp" android:height="34dp" android:autoMirrored="false" android:viewportWidth="16" android:viewportHeight="13">
+            <path android:fillColor="#E95C76" android:pathData="M4,0h0.81v0.77h-0.81z M5,0h0.81v0.77h-0.81z M6,0h0.81v0.77h-0.81z M7,0h0.81v0.77h-0.81z M8,0h0.81v0.77h-0.81z M9,0h0.81v0.77h-0.81z M10,0h0.81v0.77h-0.81z M11,0h0.81v0.77h-0.81z M2,1h0.81v0.77h-0.81z M3,1h0.81v0.77h-0.81z M4,1h0.81v0.77h-0.81z M5,1h0.81v0.77h-0.81z M6,1h0.81v0.77h-0.81z M7,1h0.81v0.77h-0.81z M8,1h0.81v0.77h-0.81z M9,1h0.81v0.77h-0.81z M10,1h0.81v0.77h-0.81z M11,1h0.81v0.77h-0.81z M12,1h0.81v0.77h-0.81z M13,1h0.81v0.77h-0.81z M1,2h0.81v0.77h-0.81z M2,2h0.81v0.77h-0.81z M3,2h0.81v0.77h-0.81z M4,2h0.81v0.77h-0.81z M5,2h0.81v0.77h-0.81z M6,2h0.81v0.77h-0.81z M7,2h0.81v0.77h-0.81z M8,2h0.81v0.77h-0.81z M9,2h0.81v0.77h-0.81z M10,2h0.81v0.77h-0.81z M11,2h0.81v0.77h-0.81z M12,2h0.81v0.77h-0.81z M13,2h0.81v0.77h-0.81z M14,2h0.81v0.77h-0.81z M0,3h0.81v0.77h-0.81z M1,3h0.81v0.77h-0.81z M2,3h0.81v0.77h-0.81z M3,3h0.81v0.77h-0.81z M4,3h0.81v0.77h-0.81z M6,3h0.81v0.77h-0.81z M7,3h0.81v0.77h-0.81z M8,3h0.81v0.77h-0.81z M9,3h0.81v0.77h-0.81z M11,3h0.81v0.77h-0.81z M12,3h0.81v0.77h-0.81z M13,3h0.81v0.77h-0.81z M14,3h0.81v0.77h-0.81z M15,3h0.81v0.77h-0.81z M0,4h0.81v0.77h-0.81z M1,4h0.81v0.77h-0.81z M2,4h0.81v0.77h-0.81z M3,4h0.81v0.77h-0.81z M7,4h0.81v0.77h-0.81z M8,4h0.81v0.77h-0.81z M12,4h0.81v0.77h-0.81z M13,4h0.81v0.77h-0.81z M14,4h0.81v0.77h-0.81z M15,4h0.81v0.77h-0.81z M0,5h0.81v0.77h-0.81z M1,5h0.81v0.77h-0.81z M2,5h0.81v0.77h-0.81z M8,5h0.81v0.77h-0.81z M13,5h0.81v0.77h-0.81z M14,5h0.81v0.77h-0.81z M15,5h0.81v0.77h-0.81z M0,6h0.81v0.77h-0.81z M1,6h0.81v0.77h-0.81z M2,6h0.81v0.77h-0.81z M3,6h0.81v0.77h-0.81z M7,6h0.81v0.77h-0.81z M8,6h0.81v0.77h-0.81z M12,6h0.81v0.77h-0.81z M13,6h0.81v0.77h-0.81z M14,6h0.81v0.77h-0.81z M15,6h0.81v0.77h-0.81z M0,7h0.81v0.77h-0.81z M1,7h0.81v0.77h-0.81z M2,7h0.81v0.77h-0.81z M3,7h0.81v0.77h-0.81z M4,7h0.81v0.77h-0.81z M5,7h0.81v0.77h-0.81z M7,7h0.81v0.77h-0.81z M8,7h0.81v0.77h-0.81z M10,7h0.81v0.77h-0.81z M11,7h0.81v0.77h-0.81z M12,7h0.81v0.77h-0.81z M13,7h0.81v0.77h-0.81z M14,7h0.81v0.77h-0.81z M15,7h0.81v0.77h-0.81z M1,8h0.81v0.77h-0.81z M2,8h0.81v0.77h-0.81z M3,8h0.81v0.77h-0.81z M4,8h0.81v0.77h-0.81z M5,8h0.81v0.77h-0.81z M10,8h0.81v0.77h-0.81z M11,8h0.81v0.77h-0.81z M12,8h0.81v0.77h-0.81z M13,8h0.81v0.77h-0.81z M14,8h0.81v0.77h-0.81z M2,9h0.81v0.77h-0.81z M3,9h0.81v0.77h-0.81z M4,9h0.81v0.77h-0.81z M5,9h0.81v0.77h-0.81z M6,9h0.81v0.77h-0.81z M7,9h0.81v0.77h-0.81z M8,9h0.81v0.77h-0.81z M9,9h0.81v0.77h-0.81z M10,9h0.81v0.77h-0.81z M11,9h0.81v0.77h-0.81z M12,9h0.81v0.77h-0.81z M13,9h0.81v0.77h-0.81z M4,10h0.81v0.77h-0.81z M5,10h0.81v0.77h-0.81z M7,10h0.81v0.77h-0.81z M8,10h0.81v0.77h-0.81z M10,10h0.81v0.77h-0.81z M11,10h0.81v0.77h-0.81z M4,11h0.81v0.77h-0.81z M5,11h0.81v0.77h-0.81z M7,11h0.81v0.77h-0.81z M8,11h0.81v0.77h-0.81z M10,11h0.81v0.77h-0.81z M11,11h0.81v0.77h-0.81z M4,12h0.81v0.77h-0.81z M5,12h0.81v0.77h-0.81z M6,12h0.81v0.77h-0.81z M7,12h0.81v0.77h-0.81z M8,12h0.81v0.77h-0.81z M9,12h0.81v0.77h-0.81z M10,12h0.81v0.77h-0.81z M11,12h0.81v0.77h-0.81z"/>
+            <path android:fillColor="#99FF6578" android:pathData="M0,5h10v1h-10z M28,26h12v1h-12z"/>
+          </vector>
+          SRC10
+          mkdir -p 'res/drawable'
+          cat > 'res/drawable/kaiky_widget_timer_background.xml' <<'SRC11'
+          <selector xmlns:android="http://schemas.android.com/apk/res/android">
+            <item android:state_pressed="true"><shape><solid android:color="#38202C"/><stroke android:width="1dp" android:color="#FF8592"/><corners android:radius="8dp"/></shape></item>
+            <item><shape><solid android:color="#151016"/><stroke android:width="1dp" android:color="#D85D78"/><corners android:radius="8dp"/></shape></item>
+          </selector>
+          SRC11
+          mkdir -p 'res/drawable-xhdpi'
+          base64 -d > 'res/drawable-xhdpi/kaiky_widget_segment_green.png' <<'PNG15'
+          iVBORw0KGgoAAAANSUhEUgAAAA4AAAAKCAYAAACE2W/HAAAAFklEQVR4nGOoebr0P7GYARmMahzZGgFg1Ew2dI/r9QAAAABJRU5ErkJggg==
+          PNG15
+          mkdir -p 'res/drawable-xhdpi'
+          base64 -d > 'res/drawable-xhdpi/kaiky_widget_segment_red.png' <<'PNG16'
+          iVBORw0KGgoAAAANSUhEUgAAAA4AAAAKCAYAAACE2W/HAAAAFklEQVR4nGP4n1r7n1jMgAxGNY5sjQCO2zxQ9l8SsgAAAABJRU5ErkJggg==
+          PNG16
+          mkdir -p 'res/drawable-xhdpi'
+          base64 -d > 'res/drawable-xhdpi/kaiky_widget_track_green.png' <<'PNG17'
+          iVBORw0KGgoAAAANSUhEUgAAAA4AAAAKCAYAAACE2W/HAAAAFklEQVR4nGNQszX8TyxmQAajGke2RgBbK60rdOIQ0wAAAABJRU5ErkJggg==
+          PNG17
+          mkdir -p 'res/drawable-xhdpi'
+          base64 -d > 'res/drawable-xhdpi/kaiky_widget_track_red.png' <<'PNG18'
+          iVBORw0KGgoAAAANSUhEUgAAAA4AAAAKCAYAAACE2W/HAAAAFklEQVR4nGNwVzL6TyxmQAajGke2RgDV37AtyilZkgAAAABJRU5ErkJggg==
+          PNG18
+          mkdir -p 'res/layout'
+          cat > 'res/layout/kaiky_study_widget.xml' <<'SRC20'
+          <?xml version="1.0" encoding="utf-8"?>
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/kaiky_widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+              android:background="@drawable/kaiky_widget_background" android:clipToOutline="true">
+            <ImageView android:id="@+id/kaiky_widget_scanlines" android:layout_width="match_parent"
+                android:layout_height="match_parent" android:scaleType="fitXY" android:layout_margin="6dp" android:importantForAccessibility="no"
+                android:src="@drawable/kaiky_widget_scanlines_red" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+                android:gravity="center_vertical" android:paddingHorizontal="9dp" android:paddingVertical="8dp">
+              <LinearLayout android:layout_width="match_parent" android:layout_height="26dp"
+                  android:orientation="horizontal" android:gravity="center_vertical">
+                <ImageView android:id="@+id/kaiky_widget_shield" android:layout_width="26dp" android:layout_height="26dp"
+                    android:src="@drawable/kaiky_widget_shield" android:importantForAccessibility="no"/>
+                <TextView android:id="@+id/kaiky_widget_brand" android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:layout_marginStart="3dp" android:maxLines="1" android:ellipsize="end"
+                    android:includeFontPadding="false" android:fontFamily="sans-serif" android:textStyle="bold"
+                    android:textSize="19sp" android:textColor="#F9F6F8" android:text="@string/kaiky_widget_reference_brand"/>
+                <ImageView android:layout_width="5dp" android:layout_height="5dp" android:layout_marginStart="2dp"
+                    android:src="@drawable/kaiky_widget_local_led" android:importantForAccessibility="no"/>
+                <TextView android:id="@+id/kaiky_widget_status" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="3dp" android:includeFontPadding="false" android:textColor="#7CE5A5"
+                    android:textSize="9sp" android:fontFamily="monospace" android:text="@string/kaiky_widget_reference_status"
+                    android:contentDescription="@string/kaiky_widget_reference_status_description"/>
+              </LinearLayout>
+              <LinearLayout android:id="@+id/kaiky_widget_mission" android:layout_width="match_parent" android:layout_height="0dp"
+                  android:layout_weight="1" android:layout_marginTop="4dp" android:orientation="horizontal"
+                  android:background="@drawable/kaiky_widget_mission_background">
+                <LinearLayout android:id="@+id/kaiky_widget_study" android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical"
+                    android:paddingHorizontal="8dp">
+                     <TextView android:id="@+id/kaiky_widget_terminal_detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="10sp" android:textColor="#7CE5A5" android:text="@string/kaiky_widget_reference_whoami" android:importantForAccessibility="no"/>
+                     <TextView android:id="@+id/kaiky_widget_terminal" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="10sp" android:textColor="#7CE5A5" android:text="@string/kaiky_widget_reference_cat" android:importantForAccessibility="no"/>
+                     <TextView android:id="@+id/kaiky_widget_next" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="2" android:ellipsize="end" android:textSize="14sp" android:textColor="#F5F2F6" android:text="@string/kaiky_widget_initial_next" android:layout_marginTop="2dp" android:textStyle="bold"/>
+                     <TextView android:id="@+id/kaiky_widget_terminal_extra" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="9sp" android:textColor="#7CE5A5" android:visibility="gone" android:text="@string/kaiky_widget_reference_mission" android:importantForAccessibility="no"/>
+                </LinearLayout>
+                <ImageView android:id="@+id/kaiky_widget_skull" android:layout_width="38dp" android:layout_height="32dp"
+                    android:layout_gravity="center_vertical" android:layout_marginEnd="7dp"
+                    android:src="@drawable/kaiky_widget_skull" android:importantForAccessibility="no"/>
+              </LinearLayout>
+              <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="2dp">
+                <TextView android:id="@+id/kaiky_widget_phase" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="10sp" android:textColor="#FF8592" android:text="@string/kaiky_widget_reference_stage" android:textStyle="bold"/>
+                <TextView android:id="@+id/kaiky_widget_phase_title" android:layout_width="0dp" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="10sp" android:textColor="#DFD4DB" android:text="@string/kaiky_widget_initial_phase" android:layout_weight="1" android:layout_marginStart="6dp"/>
+                <TextView android:layout_width="0dp" android:layout_height="0dp" android:layout_weight="1" android:visibility="gone"/>
+                <TextView android:id="@+id/kaiky_widget_percent" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="11sp" android:textColor="#FF8592" android:text="@string/kaiky_widget_reference_percent" android:textStyle="bold"/>
+              </LinearLayout>
+              <ProgressBar android:id="@+id/kaiky_widget_progress_red" style="?android:attr/progressBarStyleHorizontal"
+                  android:layout_width="match_parent" android:layout_height="7dp" android:layout_marginTop="1dp"
+                  android:max="100" android:progress="0" android:importantForAccessibility="no" android:progressDrawable="@drawable/kaiky_widget_progress_red" />
+              <ProgressBar android:id="@+id/kaiky_widget_progress_green" style="?android:attr/progressBarStyleHorizontal"
+                  android:layout_width="match_parent" android:layout_height="7dp" android:layout_marginTop="1dp"
+                  android:visibility="gone" android:max="100" android:progress="0" android:importantForAccessibility="no" android:progressDrawable="@drawable/kaiky_widget_progress_green" />
+              <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
+                  android:layout_marginTop="4dp" android:orientation="horizontal">
+                <TextView android:id="@+id/kaiky_widget_timer" android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="1" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
+                    android:fontFamily="monospace" android:textStyle="bold" android:textSize="12sp" android:textColor="#FF8592"
+                    android:text="@string/kaiky_widget_timer_label" android:contentDescription="@string/kaiky_widget_timer_description"
+                    android:background="@drawable/kaiky_widget_timer_background"/>
+                <TextView android:id="@+id/kaiky_widget_open" android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_marginStart="4dp" android:layout_weight="1" android:gravity="center" android:maxLines="1"
+                    android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="monospace" android:textStyle="bold"
+                    android:textSize="12sp" android:textColor="#FF8592" android:text="@string/kaiky_widget_reference_open"
+                    android:contentDescription="@string/kaiky_widget_reference_open_description" android:background="@drawable/kaiky_widget_timer_background"/>
+              </LinearLayout>
+            </LinearLayout>
+          </FrameLayout>
+          SRC20
+          mkdir -p 'res/layout'
+          cat > 'res/layout/kaiky_study_widget_compact.xml' <<'SRC21'
+          <?xml version="1.0" encoding="utf-8"?>
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/kaiky_widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+              android:background="@drawable/kaiky_widget_background" android:clipToOutline="true">
+            <ImageView android:id="@+id/kaiky_widget_scanlines" android:layout_width="match_parent"
+                android:layout_height="match_parent" android:scaleType="fitXY" android:layout_margin="6dp" android:importantForAccessibility="no"
+                android:src="@drawable/kaiky_widget_scanlines_red" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+                android:gravity="center_vertical" android:paddingHorizontal="6dp" android:paddingVertical="4dp">
+              <LinearLayout android:layout_width="match_parent" android:layout_height="20dp"
+                  android:orientation="horizontal" android:gravity="center_vertical">
+                <ImageView android:id="@+id/kaiky_widget_shield" android:layout_width="20dp" android:layout_height="20dp"
+                    android:src="@drawable/kaiky_widget_shield" android:importantForAccessibility="no"/>
+                <TextView android:id="@+id/kaiky_widget_brand" android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:layout_marginStart="3dp" android:maxLines="1" android:ellipsize="end"
+                    android:includeFontPadding="false" android:fontFamily="sans-serif" android:textStyle="bold"
+                    android:textSize="14sp" android:textColor="#F9F6F8" android:text="@string/kaiky_widget_reference_brand"/>
+                <ImageView android:layout_width="5dp" android:layout_height="5dp" android:layout_marginStart="2dp"
+                    android:src="@drawable/kaiky_widget_local_led" android:importantForAccessibility="no"/>
+                <TextView android:id="@+id/kaiky_widget_status" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="3dp" android:includeFontPadding="false" android:textColor="#7CE5A5"
+                    android:textSize="9sp" android:fontFamily="monospace" android:text="@string/kaiky_widget_reference_status"
+                    android:contentDescription="@string/kaiky_widget_reference_status_description"/>
+              </LinearLayout>
+              <LinearLayout android:id="@+id/kaiky_widget_mission" android:layout_width="match_parent" android:layout_height="0dp"
+                  android:layout_weight="1" android:layout_marginTop="1dp" android:orientation="horizontal"
+                  android:background="@drawable/kaiky_widget_mission_background">
+                <LinearLayout android:id="@+id/kaiky_widget_study" android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical"
+                    android:paddingHorizontal="3dp">
+                     <TextView android:id="@+id/kaiky_widget_terminal_detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="10sp" android:textColor="#7CE5A5" android:visibility="gone" android:text="@string/kaiky_widget_reference_whoami" android:importantForAccessibility="no"/>
+                     <TextView android:id="@+id/kaiky_widget_terminal" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="10sp" android:textColor="#7CE5A5" android:text="@string/kaiky_widget_reference_cat" android:importantForAccessibility="no"/>
+                     <TextView android:id="@+id/kaiky_widget_next" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="10sp" android:textColor="#F5F2F6" android:text="@string/kaiky_widget_initial_next" android:textStyle="bold"/>
+                     <TextView android:id="@+id/kaiky_widget_terminal_extra" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="9sp" android:textColor="#7CE5A5" android:visibility="gone" android:text="@string/kaiky_widget_reference_mission" android:importantForAccessibility="no"/>
+                </LinearLayout>
+                <ImageView android:id="@+id/kaiky_widget_skull" android:layout_width="38dp" android:layout_height="32dp"
+                    android:layout_gravity="center_vertical" android:layout_marginEnd="7dp"
+                    android:src="@drawable/kaiky_widget_skull" android:importantForAccessibility="no" android:visibility="gone"/>
+              </LinearLayout>
+              <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="2dp">
+                <TextView android:id="@+id/kaiky_widget_phase" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="10sp" android:textColor="#FF8592" android:text="@string/kaiky_widget_reference_stage" android:textStyle="bold"/>
+                <TextView android:id="@+id/kaiky_widget_phase_title" android:layout_width="0dp" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="10sp" android:textColor="#DFD4DB" android:text="@string/kaiky_widget_initial_phase" android:layout_weight="1" android:layout_marginStart="6dp"/>
+                <TextView android:layout_width="0dp" android:layout_height="0dp" android:layout_weight="1" android:visibility="gone"/>
+                <TextView android:id="@+id/kaiky_widget_percent" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="11sp" android:textColor="#FF8592" android:text="@string/kaiky_widget_reference_percent" android:textStyle="bold"/>
+              </LinearLayout>
+              <ProgressBar android:id="@+id/kaiky_widget_progress_red" style="?android:attr/progressBarStyleHorizontal"
+                  android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="1dp"
+                  android:max="100" android:progress="0" android:importantForAccessibility="no" android:progressDrawable="@drawable/kaiky_widget_progress_red" />
+              <ProgressBar android:id="@+id/kaiky_widget_progress_green" style="?android:attr/progressBarStyleHorizontal"
+                  android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="1dp"
+                  android:visibility="gone" android:max="100" android:progress="0" android:importantForAccessibility="no" android:progressDrawable="@drawable/kaiky_widget_progress_green" />
+              <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
+                  android:layout_marginTop="2dp" android:orientation="horizontal">
+                <TextView android:id="@+id/kaiky_widget_timer" android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="1" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
+                    android:fontFamily="monospace" android:textStyle="bold" android:textSize="10sp" android:textColor="#FF8592"
+                    android:text="@string/kaiky_widget_timer_label" android:contentDescription="@string/kaiky_widget_timer_description"
+                    android:background="@drawable/kaiky_widget_timer_background"/>
+                <TextView android:id="@+id/kaiky_widget_open" android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_marginStart="4dp" android:layout_weight="1" android:gravity="center" android:maxLines="1"
+                    android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="monospace" android:textStyle="bold"
+                    android:textSize="9sp" android:textColor="#FF8592" android:text="@string/kaiky_widget_reference_open"
+                    android:contentDescription="@string/kaiky_widget_reference_open_description" android:background="@drawable/kaiky_widget_timer_background"/>
+              </LinearLayout>
+            </LinearLayout>
+          </FrameLayout>
+          SRC21
+          mkdir -p 'res/layout'
+          cat > 'res/layout/kaiky_study_widget_large.xml' <<'SRC22'
+          <?xml version="1.0" encoding="utf-8"?>
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/kaiky_widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+              android:background="@drawable/kaiky_widget_background" android:clipToOutline="true">
+            <ImageView android:id="@+id/kaiky_widget_scanlines" android:layout_width="match_parent"
+                android:layout_height="match_parent" android:scaleType="fitXY" android:layout_margin="8dp" android:importantForAccessibility="no"
+                android:src="@drawable/kaiky_widget_scanlines_red" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+                android:gravity="center_vertical" android:paddingHorizontal="10dp" android:paddingVertical="9dp">
+              <LinearLayout android:layout_width="match_parent" android:layout_height="32dp"
+                  android:orientation="horizontal" android:gravity="center_vertical">
+                <ImageView android:id="@+id/kaiky_widget_shield" android:layout_width="32dp" android:layout_height="32dp"
+                    android:src="@drawable/kaiky_widget_shield" android:importantForAccessibility="no"/>
+                <TextView android:id="@+id/kaiky_widget_brand" android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:layout_marginStart="3dp" android:maxLines="1" android:ellipsize="end"
+                    android:includeFontPadding="false" android:fontFamily="monospace" android:textStyle="bold"
+                    android:textSize="23sp" android:textColor="#F9F6F8" android:text="@string/kaiky_widget_reference_brand"/>
+                <ImageView android:layout_width="5dp" android:layout_height="5dp" android:layout_marginStart="2dp"
+                    android:src="@drawable/kaiky_widget_local_led" android:importantForAccessibility="no"/>
+                <TextView android:id="@+id/kaiky_widget_status" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="3dp" android:includeFontPadding="false" android:textColor="#7CE5A5"
+                    android:textSize="9sp" android:fontFamily="monospace" android:text="@string/kaiky_widget_reference_status"
+                    android:contentDescription="@string/kaiky_widget_reference_status_description"/>
+              </LinearLayout>
+              <LinearLayout android:id="@+id/kaiky_widget_mission" android:layout_width="match_parent" android:layout_height="0dp"
+                  android:layout_weight="1" android:layout_marginTop="4dp" android:orientation="horizontal"
+                  android:background="@drawable/kaiky_widget_mission_background">
+                <LinearLayout android:id="@+id/kaiky_widget_study" android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical"
+                    android:paddingHorizontal="8dp">
+                     <TextView android:id="@+id/kaiky_widget_terminal_detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="10sp" android:textColor="#7CE5A5" android:text="@string/kaiky_widget_reference_whoami" android:importantForAccessibility="no"/>
+                     <TextView android:id="@+id/kaiky_widget_identity" android:layout_width="match_parent" android:layout_height="wrap_content"
+                         android:text="estudante" android:textColor="#71EB9C" android:textSize="12sp" android:fontFamily="monospace"
+                         android:includeFontPadding="false" android:importantForAccessibility="no"/>
+                     <TextView android:id="@+id/kaiky_widget_terminal" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="10sp" android:textColor="#7CE5A5" android:text="@string/kaiky_widget_reference_cat" android:importantForAccessibility="no"/>
+                     <TextView android:id="@+id/kaiky_widget_next" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="2" android:ellipsize="end" android:textSize="14sp" android:textColor="#F5F2F6" android:text="@string/kaiky_widget_initial_next" android:layout_marginTop="2dp" android:textStyle="bold"/>
+                     <TextView android:id="@+id/kaiky_widget_terminal_extra" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="9sp" android:textColor="#7CE5A5" android:visibility="gone" android:text="@string/kaiky_widget_reference_mission" android:importantForAccessibility="no"/>
+                </LinearLayout>
+                <ImageView android:id="@+id/kaiky_widget_skull" android:layout_width="74dp" android:layout_height="74dp"
+                    android:layout_gravity="center_vertical" android:layout_marginEnd="9dp"
+                    android:src="@drawable/kaiky_widget_skull" android:importantForAccessibility="no"/>
+              </LinearLayout>
+              <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="2dp">
+                <TextView android:id="@+id/kaiky_widget_phase" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="10sp" android:textColor="#FF8592" android:text="@string/kaiky_widget_reference_stage" android:textStyle="bold"/>
+                <TextView android:id="@+id/kaiky_widget_phase_title" android:layout_width="0dp" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="10sp" android:textColor="#DFD4DB" android:text="@string/kaiky_widget_initial_phase" android:layout_weight="1" android:layout_marginStart="6dp"/>
+                <TextView android:layout_width="0dp" android:layout_height="0dp" android:layout_weight="1" android:visibility="gone"/>
+                <TextView android:id="@+id/kaiky_widget_percent" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="11sp" android:textColor="#FF8592" android:text="@string/kaiky_widget_reference_percent" android:textStyle="bold"/>
+              </LinearLayout>
+              <ProgressBar android:id="@+id/kaiky_widget_progress_red" style="?android:attr/progressBarStyleHorizontal"
+                  android:layout_width="match_parent" android:layout_height="7dp" android:layout_marginTop="1dp"
+                  android:max="100" android:progress="0" android:importantForAccessibility="no" android:progressDrawable="@drawable/kaiky_widget_progress_red" />
+              <ProgressBar android:id="@+id/kaiky_widget_progress_green" style="?android:attr/progressBarStyleHorizontal"
+                  android:layout_width="match_parent" android:layout_height="7dp" android:layout_marginTop="1dp"
+                  android:visibility="gone" android:max="100" android:progress="0" android:importantForAccessibility="no" android:progressDrawable="@drawable/kaiky_widget_progress_green" />
+              <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
+                  android:layout_marginTop="4dp" android:orientation="horizontal">
+                <TextView android:id="@+id/kaiky_widget_timer" android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="1" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
+                    android:fontFamily="monospace" android:textStyle="bold" android:textSize="12sp" android:textColor="#FF8592"
+                    android:text="@string/kaiky_widget_timer_label" android:contentDescription="@string/kaiky_widget_timer_description"
+                    android:background="@drawable/kaiky_widget_timer_background"/>
+                <TextView android:id="@+id/kaiky_widget_open" android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_marginStart="4dp" android:layout_weight="1" android:gravity="center" android:maxLines="1"
+                    android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="monospace" android:textStyle="bold"
+                    android:textSize="12sp" android:textColor="#FF8592" android:text="@string/kaiky_widget_reference_open"
+                    android:contentDescription="@string/kaiky_widget_reference_open_description" android:background="@drawable/kaiky_widget_timer_background"/>
+              </LinearLayout>
+            </LinearLayout>
+          </FrameLayout>
+          SRC22
+          mkdir -p 'res/layout'
+          cat > 'res/layout/kaiky_study_widget_legacy.xml' <<'SRC23'
+          <?xml version="1.0" encoding="utf-8"?>
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/kaiky_widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+              android:background="@drawable/kaiky_widget_background" android:clipToOutline="true">
+            <ImageView android:id="@+id/kaiky_widget_scanlines" android:layout_width="match_parent"
+                android:layout_height="match_parent" android:scaleType="fitXY" android:layout_margin="6dp" android:importantForAccessibility="no"
+                android:src="@drawable/kaiky_widget_scanlines_red" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+                android:gravity="center_vertical" android:paddingHorizontal="6dp" android:paddingVertical="1dp">
+              <LinearLayout android:layout_width="match_parent" android:layout_height="20dp"
+                  android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone">
+                <ImageView android:id="@+id/kaiky_widget_shield" android:layout_width="20dp" android:layout_height="20dp"
+                    android:src="@drawable/kaiky_widget_shield" android:importantForAccessibility="no"/>
+                <TextView android:id="@+id/kaiky_widget_brand" android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:layout_marginStart="3dp" android:maxLines="1" android:ellipsize="end"
+                    android:includeFontPadding="false" android:fontFamily="sans-serif" android:textStyle="bold"
+                    android:textSize="14sp" android:textColor="#F9F6F8" android:text="@string/kaiky_widget_reference_brand"/>
+                <ImageView android:layout_width="5dp" android:layout_height="5dp" android:layout_marginStart="2dp"
+                    android:src="@drawable/kaiky_widget_local_led" android:importantForAccessibility="no"/>
+                <TextView android:id="@+id/kaiky_widget_status" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="3dp" android:includeFontPadding="false" android:textColor="#7CE5A5"
+                    android:textSize="9sp" android:fontFamily="monospace" android:text="@string/kaiky_widget_reference_status"
+                    android:contentDescription="@string/kaiky_widget_reference_status_description"/>
+              </LinearLayout>
+              <LinearLayout android:id="@+id/kaiky_widget_mission" android:layout_width="match_parent" android:layout_height="0dp"
+                  android:layout_weight="1" android:layout_marginTop="0dp" android:orientation="horizontal"
+                  >
+                <LinearLayout android:id="@+id/kaiky_widget_study" android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical"
+                    android:paddingHorizontal="0dp">
+                     <TextView android:id="@+id/kaiky_widget_terminal_detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="10sp" android:textColor="#7CE5A5" android:visibility="gone" android:text="@string/kaiky_widget_reference_whoami" android:importantForAccessibility="no"/>
+                     <TextView android:id="@+id/kaiky_widget_terminal" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="10sp" android:textColor="#7CE5A5" android:visibility="gone" android:text="@string/kaiky_widget_reference_cat" android:importantForAccessibility="no"/>
+                     <TextView android:id="@+id/kaiky_widget_next" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="10sp" android:textColor="#F5F2F6" android:text="@string/kaiky_widget_initial_next" android:textStyle="bold"/>
+                     <TextView android:id="@+id/kaiky_widget_terminal_extra" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="9sp" android:textColor="#7CE5A5" android:visibility="gone" android:text="@string/kaiky_widget_reference_mission" android:importantForAccessibility="no"/>
+                </LinearLayout>
+                <ImageView android:id="@+id/kaiky_widget_skull" android:layout_width="38dp" android:layout_height="32dp"
+                    android:layout_gravity="center_vertical" android:layout_marginEnd="7dp"
+                    android:src="@drawable/kaiky_widget_skull" android:importantForAccessibility="no" android:visibility="gone"/>
+              </LinearLayout>
+              <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="0dp">
+                <TextView android:id="@+id/kaiky_widget_phase" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="10sp" android:textColor="#FF8592" android:text="@string/kaiky_widget_reference_stage" android:textStyle="bold"/>
+                <TextView android:id="@+id/kaiky_widget_phase_title" android:layout_width="0dp" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="10sp" android:textColor="#DFD4DB" android:visibility="gone" android:text="@string/kaiky_widget_initial_phase" android:layout_weight="1" android:layout_marginStart="6dp"/>
+                <TextView android:layout_width="0dp" android:layout_height="0dp" android:layout_weight="1"/>
+                <TextView android:id="@+id/kaiky_widget_percent" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="11sp" android:textColor="#FF8592" android:text="@string/kaiky_widget_reference_percent" android:textStyle="bold"/>
+              </LinearLayout>
+              <ProgressBar android:id="@+id/kaiky_widget_progress_red" style="?android:attr/progressBarStyleHorizontal"
+                  android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="1dp"
+                  android:max="100" android:progress="0" android:importantForAccessibility="no" android:progressDrawable="@drawable/kaiky_widget_progress_red" />
+              <ProgressBar android:id="@+id/kaiky_widget_progress_green" style="?android:attr/progressBarStyleHorizontal"
+                  android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="1dp"
+                  android:visibility="gone" android:max="100" android:progress="0" android:importantForAccessibility="no" android:progressDrawable="@drawable/kaiky_widget_progress_green" />
+              <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
+                  android:layout_marginTop="1dp" android:orientation="horizontal">
+                <TextView android:id="@+id/kaiky_widget_timer" android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="1" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
+                    android:fontFamily="monospace" android:textStyle="bold" android:textSize="10sp" android:textColor="#FF8592"
+                    android:text="@string/kaiky_widget_timer_label" android:contentDescription="@string/kaiky_widget_timer_description"
+                    android:background="@drawable/kaiky_widget_timer_background"/>
+                <TextView android:id="@+id/kaiky_widget_open" android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_marginStart="4dp" android:layout_weight="1" android:gravity="center" android:maxLines="1"
+                    android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="monospace" android:textStyle="bold"
+                    android:textSize="9sp" android:textColor="#FF8592" android:text="@string/kaiky_widget_reference_open"
+                    android:contentDescription="@string/kaiky_widget_reference_open_description" android:background="@drawable/kaiky_widget_timer_background"/>
+              </LinearLayout>
+            </LinearLayout>
+          </FrameLayout>
+          SRC23
+          mkdir -p 'res/values'
+          cat > 'res/values/kaiky_widget_strings.xml' <<'SRC26'
+          <resources>
+          <string name="kaiky_widget_brand">&gt;_ KAIKYSEC</string>
+          <string name="kaiky_widget_initial_header" formatted="false">Fase 01 · 0%</string>
+          <string name="kaiky_widget_phase_progress">Fase %1$s · %2$d%%</string>
+          <string name="kaiky_widget_initial_phase">Linux</string>
+          <string name="kaiky_widget_initial_next">Começar o básico de Linux</string>
+          <string name="kaiky_widget_generic_next">Continuar a fase</string>
+          <string name="kaiky_widget_timer_label">Foco</string>
+          <string name="kaiky_widget_timer_description">Abrir Pomodoro</string>
+          <string name="kaiky_widget_compact_phase">&gt; F%1$s %2$d%%</string>
+          <string name="kaiky_widget_preview_header" formatted="false">Fase 01 · 0%</string>
+          <string name="kaiky_widget_terminal_preview">$ cd fase-01 ▌</string>
+          <string name="kaiky_widget_terminal_phase">$ cd fase-%1$s ▌</string>
+          <string name="kaiky_widget_terminal_status">$ cat trilha.md _</string>
+          <string name="kaiky_widget_study_description">%1$s. Próximo estudo: %2$s. Abrir a fase.</string>
+          <string name="kaiky_widget_terminal_detail">$ cat proximo.md</string>
+          <string name="kaiky_widget_terminal_extra">$ status %1$d%%</string>
+          <string name="kaiky_widget_reference_brand">KaikySec</string>
+          <string name="kaiky_widget_reference_status">LOCAL</string>
+          <string name="kaiky_widget_reference_status_description">Conteúdo salvo no aparelho</string>
+          <string name="kaiky_widget_reference_mission">&gt; MISSÃO ATUAL</string>
+          <string name="kaiky_widget_reference_open">Abrir trilha</string>
+          <string name="kaiky_widget_reference_open_description">Abrir a fase atual na Trilha</string>
+          <string name="kaiky_widget_reference_whoami">&gt; whoami · estudante</string>
+          <string name="kaiky_widget_reference_cat">$ cat missao.txt ▌</string>
+          <string name="kaiky_widget_reference_percent" formatted="false">0%</string>
+          <string name="kaiky_widget_reference_stage">FASE 01</string>
+          </resources>
+          SRC26
+          mkdir -p 'res/xml'
+          cat > 'res/xml/kaiky_study_widget_info.xml' <<'SRC28'
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="145dp" android:minHeight="78dp" android:minResizeWidth="145dp" android:minResizeHeight="78dp"
+              android:targetCellWidth="3" android:targetCellHeight="3" android:initialLayout="@layout/kaiky_study_widget_legacy"
+              android:previewLayout="@layout/kaiky_study_widget" android:resizeMode="horizontal|vertical"
+              android:updatePeriodMillis="1800000" android:widgetCategory="home_screen"/>
+          SRC28
+          cat > 'src/KaikyWidgetProvider.java' <<'QA1'
+          package br.com.nullspecterk.kaikysectrilha;
+
+          import android.app.PendingIntent;
+          import android.appwidget.*;
+          import android.content.*;
+          import android.os.Bundle;
+          import android.os.PowerManager;
+          import android.os.SystemClock;
+          import android.provider.Settings;
+          import android.text.SpannableString;
+          import android.text.Spanned;
+          import android.text.style.ForegroundColorSpan;
+          import android.util.TypedValue;
+          import android.view.View;
+          import android.widget.RemoteViews;
+          import java.util.Locale;
+
+          public final class KaikyWidgetProvider extends AppWidgetProvider {
+            public static final String EXTRA_PHASE="br.com.nullspecterk.kaikysectrilha.extra.WIDGET_PHASE";
+            public static final String EXTRA_OPEN_POMODORO="br.com.nullspecterk.kaikysectrilha.extra.WIDGET_POMODORO";
+            private static final String PREFS="kaiky_study_widget";
+            private static final int RED=0xffff6578, GREEN=0xff71eb9c, WHITE=0xfff9f6f8, LIMIT=10800;
+            private static final long MIN_VARIATION_MS=1800000L;
+            private static SharedPreferences preferences(Context c){return c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
+            private static int clamp(int a,int min,int max){return Math.max(min,Math.min(max,a));}
+            private static String clean(String a,int max){
+              if(a==null)return "";
+              String s=a.replaceAll("[\\p{Cntrl}\\p{Cf}]"," ").replaceAll("\\s+"," ").trim();
+              return s.codePointCount(0,s.length())<=max?s:s.substring(0,s.offsetByCodePoints(0,max)).trim();
+            }
+            public static void updateStudyState(Context c,int phase,String title,String next,int pct,boolean green,
+                int focus,int timerPhase,String status,String stage,int time,long until){
+              SharedPreferences p=preferences(c);
+              int n=clamp(phase,1,14),q=clamp(pct,0,100),tf=clamp(focus,0,LIMIT),ts=clamp(time,0,LIMIT),
+                tn=clamp(timerPhase,1,14);
+              String t=clean(title,65),mission=clean(next,112);
+              String safeStatus="running".equals(status)?"running":"paused".equals(status)?"paused":"idle";
+              String safeStage="break".equals(stage)?"break":"focus";
+              long now=System.currentTimeMillis();
+              long end="running".equals(safeStatus)&&until>now-5000&&until<=now+(long)LIMIT*1000L?until:0L;
+              if("running".equals(safeStatus)&&end==0L){safeStatus="idle";safeStage="focus";ts=tf;tn=n;}
+              if(n==p.getInt("phase",1)&&q==p.getInt("percent",0)&&green==p.getBoolean("green",false)&&
+                 t.equals(p.getString("title",""))&&mission.equals(p.getString("next",""))&&tf==p.getInt("focus",1500)&&
+                 tn==p.getInt("timer_phase",n)&&safeStatus.equals(p.getString("status","idle"))&&safeStage.equals(p.getString("stage","focus"))&&
+                 ts==p.getInt("time",tf)&&end==p.getLong("until",0L))return;
+              p.edit().putInt("phase",n).putInt("percent",q).putBoolean("green",green).putString("title",t)
+                .putString("next",mission).putInt("focus",tf).putInt("timer_phase",tn).putString("status",safeStatus)
+                .putString("stage",safeStage).putInt("time",ts).putLong("until",end).apply();
+              refresh(c);
+            }
+            public static void refresh(Context c){
+              AppWidgetManager m=AppWidgetManager.getInstance(c);
+              for(int id:m.getAppWidgetIds(new ComponentName(c,KaikyWidgetProvider.class)))render(c,m,id,m.getAppWidgetOptions(id));
+            }
+            private static boolean allowVariation(Context c){
+              PowerManager power=c.getSystemService(PowerManager.class);
+              return power!=null&&power.isInteractive()&&!power.isPowerSaveMode()&&
+                Settings.Global.getFloat(c.getContentResolver(),Settings.Global.ANIMATOR_DURATION_SCALE,1f)>0f;
+            }
+            private static void advanceOnHostUpdate(Context c){
+              if(!allowVariation(c))return;
+              SharedPreferences p=preferences(c); long now=SystemClock.elapsedRealtime(),last=p.getLong("terminal_tick",-1L);
+              if(last<0L||last>now){p.edit().putLong("terminal_tick",now).apply();return;}
+              if(now-last>=MIN_VARIATION_MS)p.edit().putLong("terminal_tick",now).putBoolean("terminal_alternate",!p.getBoolean("terminal_alternate",false)).apply();
+            }
+            @Override public void onUpdate(Context c,AppWidgetManager m,int[] ids){
+              if(ids.length>0)advanceOnHostUpdate(c);
+              for(int id:ids)render(c,m,id,m.getAppWidgetOptions(id));
+            }
+            @Override public void onAppWidgetOptionsChanged(Context c,AppWidgetManager m,int id,Bundle o){render(c,m,id,o);}
+            private static void render(Context c,AppWidgetManager m,int id,Bundle o){
+              int w=o==null?0:o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),h=o==null?0:o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT);
+              m.updateAppWidget(id,views(c,w,h));
+            }
+            private static String clock(int seconds){return String.format(Locale.ROOT,"%02d:%02d",seconds/60,seconds%60);}
+            private static CharSequence leading(String prefix,String body,int accent){
+              SpannableString text=new SpannableString(prefix+body);
+              text.setSpan(new ForegroundColorSpan(accent),0,prefix.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+              return text;
+            }
+            private static CharSequence withCursor(String body,boolean variant){
+              SpannableString s=new SpannableString(body+(variant?" ▏":" ▌"));
+              s.setSpan(new ForegroundColorSpan(GREEN),body.length(),s.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+              return s;
+            }
+            public static RemoteViews views(Context c,int w,int h){
+              SharedPreferences p=preferences(c);
+              final int phase=clamp(p.getInt("phase",1),1,14),pct=clamp(p.getInt("percent",0),0,100);
+              final boolean green=p.getBoolean("green",false);
+              final float fontScale=c.getResources().getConfiguration().fontScale;
+              final boolean full=w>=220&&h>=145,compact=w>=145&&h>=115;
+              final boolean roomy=full&&w>=270&&h>=192;
+              final boolean alt=allowVariation(c)&&p.getBoolean("terminal_alternate",false);
+              final boolean detail=full&&h>=(fontScale>1.3f?174:145);
+              final int layout=roomy?R.layout.kaiky_study_widget_large:full?R.layout.kaiky_study_widget:compact?R.layout.kaiky_study_widget_compact:R.layout.kaiky_study_widget_legacy;
+              final int accent=green?GREEN:RED;
+              String title=p.getString("title","");
+              if(title.isEmpty()&&phase==1)title=c.getString(R.string.kaiky_widget_initial_phase);
+              String next=p.getString("next","");
+              if(next.isEmpty())next="Abra para ver a missão";
+              int focus=clamp(p.getInt("focus",1500),0,LIMIT),time=clamp(p.getInt("time",focus),0,LIMIT);
+              int timerPhase=clamp(p.getInt("timer_phase",phase),1,14);
+              String status=p.getString("status","idle"),stage=p.getString("stage","focus");
+              boolean running="running".equals(status),paused="paused".equals(status);
+              long until=p.getLong("until",0L);
+              if(running)time=(int)Math.min(LIMIT,Math.max(0L,(until-System.currentTimeMillis()+999L)/1000L));
+              if(!running&&!paused)timerPhase=phase;
+              String kind="break".equals(stage)?"Pausa":"Foco";
+              boolean hasClock=time>0&&focus>0;
+              String timer=full?(hasClock?kind+" "+clock(time):kind):(hasClock?clock(time):kind);
+              RemoteViews rv=new RemoteViews(c.getPackageName(),layout);
+              String phaseLabel=String.format(Locale.ROOT,"%02d",phase);
+              rv.setTextViewText(R.id.kaiky_widget_phase,"FASE "+phaseLabel+(title.isEmpty()?"":" / "));
+              rv.setTextViewText(R.id.kaiky_widget_phase_title,title.toUpperCase(Locale.ROOT));
+              rv.setTextViewText(R.id.kaiky_widget_percent,pct+"%");
+              rv.setTextViewText(R.id.kaiky_widget_next,withCursor(next,alt));
+              rv.setTextViewTextSize(R.id.kaiky_widget_next,TypedValue.COMPLEX_UNIT_SP,roomy?17f:full?13f:compact?11f:10f);
+              rv.setInt(R.id.kaiky_widget_next,"setMaxLines",full&&fontScale<=1.45f?2:1);
+              rv.setTextViewText(R.id.kaiky_widget_terminal,leading("$ ",alt?"type missao.txt":"cat missao.txt",GREEN));
+              rv.setTextViewText(R.id.kaiky_widget_terminal_detail,leading("kaiky@linux:~$ ","whoami",GREEN));
+              rv.setTextViewText(R.id.kaiky_widget_terminal_extra,"▸ ESTUDANTE  ·  LOCAL");
+              rv.setViewVisibility(R.id.kaiky_widget_terminal,full&&h>=148?View.VISIBLE:View.GONE);
+              rv.setViewVisibility(R.id.kaiky_widget_terminal_detail,detail?View.VISIBLE:View.GONE);
+              rv.setViewVisibility(R.id.kaiky_widget_terminal_extra,View.GONE);
+              rv.setViewVisibility(R.id.kaiky_widget_skull,full?View.VISIBLE:View.GONE);
+              rv.setImageViewResource(R.id.kaiky_widget_skull,alt?R.drawable.kaiky_widget_skull_glitch:R.drawable.kaiky_widget_skull);
+              rv.setImageViewResource(R.id.kaiky_widget_scanlines,green?R.drawable.kaiky_widget_scanlines_green:R.drawable.kaiky_widget_scanlines_red);
+              rv.setTextViewText(R.id.kaiky_widget_timer,leading("▶ ",timer,accent));
+              rv.setTextColor(R.id.kaiky_widget_timer,WHITE);
+              rv.setTextColor(R.id.kaiky_widget_open,WHITE);
+              rv.setTextViewText(R.id.kaiky_widget_open,full?"Abrir trilha ›":compact?"Abrir trilha":"Abrir ›");
+              rv.setProgressBar(R.id.kaiky_widget_progress_red,100,pct,false);
+              rv.setProgressBar(R.id.kaiky_widget_progress_green,100,pct,false);
+              rv.setViewVisibility(R.id.kaiky_widget_progress_red,green?View.GONE:View.VISIBLE);
+              rv.setViewVisibility(R.id.kaiky_widget_progress_green,green?View.VISIBLE:View.GONE);
+              rv.setContentDescription(R.id.kaiky_widget_study,"Próxima missão: "+next+". Fase "+phaseLabel+". Progresso geral "+pct+" por cento.");
+              rv.setContentDescription(R.id.kaiky_widget_open,"Abrir trilha na fase "+phaseLabel);
+              String clockDescription=hasClock?(", "+(running?"tempo restante na última atualização ":paused?"pausado em ":"duração ")+clock(time)):"";
+              rv.setContentDescription(R.id.kaiky_widget_timer,"Abrir Pomodoro da fase "+timerPhase+". "+kind+clockDescription);
+              PendingIntent study=activity(c,phase,false);
+              rv.setOnClickPendingIntent(R.id.kaiky_widget_root,study);
+              rv.setOnClickPendingIntent(R.id.kaiky_widget_study,study);
+              rv.setOnClickPendingIntent(R.id.kaiky_widget_open,study);
+              rv.setOnClickPendingIntent(R.id.kaiky_widget_timer,activity(c,timerPhase,true));
+              return rv;
+            }
+            private static PendingIntent activity(Context c,int phase,boolean pom){
+              Intent i=new Intent(c,MainActivity.class).setAction(pom?"br.com.nullspecterk.kaikysectrilha.POMODORO_FROM_WIDGET":
+                "br.com.nullspecterk.kaikysectrilha.PHASE_FROM_WIDGET")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_PHASE,phase).putExtra(EXTRA_OPEN_POMODORO,pom);
+              return PendingIntent.getActivity(c,phase,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+            }
+          }
+          QA1
+          cat > 'src/WidgetQaActivity.java' <<'QA2'
+          package br.com.nullspecterk.kaikysectrilha;
+          import android.app.Activity;
+          import android.graphics.Bitmap;
+          import android.graphics.Canvas;
+          import android.os.Bundle;
+          import android.util.Log;
+          import android.view.View;
+          import android.widget.FrameLayout;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+          import android.widget.ProgressBar;
+
+          /** App de QA separado; dados fictícios e recursos idênticos ao widget candidato. */
+          public final class WidgetQaActivity extends Activity {
+            public void onCreate(Bundle state){
+              super.onCreate(state);
+              boolean green=getIntent().getBooleanExtra("green",false);
+              int tap=getIntent().getIntExtra("tap",0);
+              KaikyWidgetProvider.updateStudyState(this,1,"Linux e terminal","Introdução ao Linux",37,green,2820,2,"paused","focus",2820,0L);
+              LinearLayout root=new LinearLayout(this);
+              root.setOrientation(LinearLayout.VERTICAL);
+              root.setPadding(dp(12),dp(10),dp(12),dp(8));
+              root.setBackgroundColor(0xff211c21);
+              setContentView(root);
+              for(int[] size:new int[][]{{150,122},{250,170},{310,235}}){
+                FrameLayout w=new FrameLayout(this);
+                LinearLayout.LayoutParams l=new LinearLayout.LayoutParams(dp(size[0]),dp(size[1]));
+                l.bottomMargin=dp(13);
+                root.addView(w,l);
+                View row=KaikyWidgetProvider.views(this,size[0],size[1]).apply(this,w);
+                w.addView(row,new FrameLayout.LayoutParams(-1,-1));
+                row.measure(View.MeasureSpec.makeMeasureSpec(dp(size[0]),View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(dp(size[1]),View.MeasureSpec.EXACTLY));
+                row.layout(0,0,dp(size[0]),dp(size[1]));
+                TextView focus=row.findViewById(R.id.kaiky_widget_timer),open=row.findViewById(R.id.kaiky_widget_open);
+                TextView pct=row.findViewById(R.id.kaiky_widget_percent),next=row.findViewById(R.id.kaiky_widget_next);
+                ProgressBar bar=row.findViewById(green?R.id.kaiky_widget_progress_green:R.id.kaiky_widget_progress_red);
+                View skull=row.findViewById(R.id.kaiky_widget_skull);
+                if(focus.getHeight()<dp(48)||focus.getWidth()<dp(48)||open.getHeight()<dp(48)||open.getWidth()<dp(48)
+                    ||!focus.getText().toString().contains("47:00")||!pct.getText().toString().equals("37%")
+                    ||!next.getText().toString().contains("Introdução ao Linux")||bar.getProgress()!=37
+                    ||(skull.getVisibility()==View.VISIBLE)!=(size[0]>=220)||next.getHeight()==0||focus.getBottom()>dp(size[1]))
+                  throw new IllegalStateException("Layout out of contract: "+size[0]);
+                Log.i("KaikyWidgetQa","VISUAL_REMOTE_VIEWS_"+size[0]+"x"+size[1]+" phase=1 timerPhase=2 time=47:00 theme="+(green?"green":"red"));
+                if(tap!=0&&size[0]==250){
+                  View target=tap==1?open:focus;
+                  Log.i("KaikyWidgetQa","PENDING_INTENT_"+tap+" result="+target.performClick());
+                }
+              }
+              try(java.io.FileOutputStream out=openFileOutput("widget-native.png",MODE_PRIVATE)){
+                root.measure(View.MeasureSpec.makeMeasureSpec(dp(338),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(dp(590),View.MeasureSpec.EXACTLY));
+                root.layout(0,0,dp(338),dp(590));
+                Bitmap image=Bitmap.createBitmap(dp(338),dp(590),Bitmap.Config.ARGB_8888);
+                root.draw(new Canvas(image));image.compress(Bitmap.CompressFormat.PNG,100,out);
+              }catch(java.io.IOException e){throw new IllegalStateException("capture failed",e);}
+            }
+            private int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
+          }
+          QA2
+          cat > 'src/MainActivity.java' <<'SRC9'
+          package br.com.nullspecterk.kaikysectrilha;
+          public final class MainActivity extends android.app.Activity {
+           public void onCreate(android.os.Bundle s) { super.onCreate(s); announced(getIntent()); }
+           protected void onNewIntent(android.content.Intent i){super.onNewIntent(i);announced(i);}
+           private void announced(android.content.Intent i) {
+            int p=i.getIntExtra(KaikyWidgetProvider.EXTRA_PHASE,0);
+            boolean f=i.getBooleanExtra(KaikyWidgetProvider.EXTRA_OPEN_POMODORO,false);
+            android.util.Log.i("KaikyWidgetQa","DELIVERED phase="+p+" focus="+f);
+            android.widget.TextView t=new android.widget.TextView(this);t.setText("Fase "+p+(f?" • Foco":""));setContentView(t);
+           }
+          }
+          SRC9
+          cat > 'AndroidManifest.xml' <<'SRC10'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.com.nullspecterk.kaikysectrilha">
+           <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+           <application android:label="KaikySec Trilha — teste de widget" android:theme="@android:style/Theme.Material.NoActionBar" android:debuggable="true">
+            <activity android:name=".WidgetQaActivity" android:exported="true" />
+            <activity android:name=".MainActivity" android:exported="false" android:launchMode="singleTop"/>
+            <receiver android:name=".KaikyWidgetProvider" android:exported="false" android:label="KaikySec · Trilha">
+             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+             <meta-data android:name="android.appwidget.provider" android:resource="@xml/kaiky_study_widget_info"/>
+            </receiver>
+           </application>
+          </manifest>
+          SRC10
+          TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          PLATFORM="$ANDROID_HOME/platforms/android-35/android.jar"
+          if ! [ -x "$TOOLS/aapt2" ] || ! [ -f "$PLATFORM" ]; then
+           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0' 'platforms;android-35'
+          fi
+          "$TOOLS/aapt2" compile --dir res -o resources.zip
+          "$TOOLS/aapt2" link -I "$PLATFORM" --manifest AndroidManifest.xml --java gen -o unsigned.apk resources.zip
+          javac --release 8 -encoding UTF-8 -cp "$PLATFORM" -d classes src/*.java $(find gen -name '*.java')
+          jar cf classes.jar -C classes .
+          "$TOOLS/d8" --min-api 26 --lib "$PLATFORM" --output dex classes.jar
+          zip -j unsigned.apk dex/classes.dex
+          "$TOOLS/zipalign" -f -p 4 unsigned.apk aligned.apk
+          keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/widget-test.p12" -alias qa -storepass ephemeral-only -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=KaikySec ephemeral QA'
+          "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/widget-test.p12" --ks-pass pass:ephemeral-only --out qa.apk aligned.apk
+          rm -f "$RUNNER_TEMP/widget-test.p12"
+      - name: Draw and exercise widget on Android 15
+        shell: bash
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          test -e /dev/kvm && sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'emulator' "$IMAGE"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/qa-home"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name widget-review --package "$IMAGE" --device pixel_2 --path "$ANDROID_AVD_HOME/widget-review.avd"
+          "$ANDROID_HOME/emulator/emulator" -avd widget-review -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > "$RUNNER_TEMP/emu.log" 2>&1 &
+          timeout 180 adb wait-for-device || { tail -60 "$RUNNER_TEMP/emu.log"; exit 1; }
+          timeout 180 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+          adb shell wm size 720x1600
+          adb shell wm density 320
+          adb shell input keyevent 82
+          adb shell am force-stop com.google.android.apps.nexuslauncher || true
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb install --no-incremental qa.apk
+          for green in false true; do
+            adb shell am force-stop "$PACKAGE"
+            adb logcat -c
+            adb shell am start -W -n "$PACKAGE/.WidgetQaActivity" --ez green "$green"
+            for _ in $(seq 1 12);do
+              adb logcat -d -s KaikyWidgetQa:I > "evidence/widget-$green.txt"
+              if [ "$(grep -c VISUAL_REMOTE_VIEWS "evidence/widget-$green.txt")" -ge 3 ]; then break; fi
+              sleep 1
+            done
+            adb exec-out run-as "$PACKAGE" cat files/widget-native.png > "evidence/widget-$green.png"
+            test -s "evidence/widget-$green.png"
+            for size in 150x122 250x170 310x235;do grep -q "VISUAL_REMOTE_VIEWS_${size}" "evidence/widget-$green.txt"; done
+          done
+          for tap in 1 2; do
+            adb shell am force-stop "$PACKAGE"
+            adb logcat -c
+            adb shell am start -W -n "$PACKAGE/.WidgetQaActivity" --ei tap "$tap"
+            sleep 2
+            adb logcat -d -s KaikyWidgetQa:I > "evidence/tap-$tap.txt"
+            grep -q "PENDING_INTENT_$tap result=true" "evidence/tap-$tap.txt"
+            if [ "$tap" = 1 ]; then
+              grep -q 'DELIVERED phase=1 focus=false' "evidence/tap-$tap.txt"
+            else
+              grep -q 'DELIVERED phase=2 focus=true' "evidence/tap-$tap.txt"
+            fi
+          done
+      - name: Save only screenshots and evidence (never the APK)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kaikysec-widget-v14-reference
+          path: evidence/
+          retention-days: 3

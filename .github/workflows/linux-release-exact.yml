@@ -1,0 +1,70 @@
+name: Verify exact public Ubuntu DEB
+on:
+  push:
+    branches: ['qa/linux-release-exact']
+    paths: ['.github/workflows/linux-release-exact.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Verify, install and open the published DEB under X11
+        shell: bash
+        run: |
+          curl --fail --location --silent --show-error --max-time 100 'https://github.com/NullSpecterK/kaikysec-desktop/releases/download/v1.0.0-preview.1/KaikySec-Trilha-1.0.0-Linux-amd64.deb' -o published.deb
+          printf '%s  published.deb\n' 9e814ab45f2be14f74eb42e2ff456549c4c38e64e883f40fa226a3b905059d09 | sha256sum -c
+          test $(stat -c %s published.deb) = 101705104
+          sudo apt-get install --no-install-recommends -y ./published.deb xvfb xauth
+          test $(dpkg-query -W -f='${Version}' kaikysec-trilha) = 1.0.0
+          grep -Fx 'Name=KaikySec Trilha' /usr/share/applications/kaikysec-trilha.desktop
+          grep -Fx 'Icon=kaikysec-trilha' /usr/share/applications/kaikysec-trilha.desktop
+          test -s /usr/share/icons/hicolor/512x512/apps/kaikysec-trilha.png
+          printf 'Published package and launcher metadata verified; testing isolated Xvfb window.\n'
+          cat > smoke.cjs <<'EOF'
+          const assert = require('node:assert/strict');
+          const wait = ms => new Promise(r => setTimeout(r,ms));
+          async function main(){
+            let page;
+            for(let i=0;i<35&&!page;i++){
+              try{page=(await (await fetch('http://127.0.0.1:9234/json/list')).json()).find(p=>p.url.startsWith('kaikysec://app/'));}catch{}
+              if(!page)await wait(500);
+            }
+            assert.ok(page,'Native app did not open the expected local page');
+            const ws=new WebSocket(page.webSocketDebuggerUrl);
+            await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
+            let id=0;const pending=new Map();
+            ws.onmessage=e=>{const m=JSON.parse(e.data);if(pending.has(m.id)){pending.get(m.id)(m);pending.delete(m.id);}};
+            async function call(method,params={}){
+              const key=++id;
+              const out=await new Promise(resolve=>{pending.set(key,resolve);ws.send(JSON.stringify({id:key,method,params}));});
+              assert.ok(!out.error,JSON.stringify(out.error));return out.result;
+            }
+            async function js(expression){
+              const x=await call('Runtime.evaluate',{expression,returnByValue:true});
+              assert.ok(!x.exceptionDetails,JSON.stringify(x.exceptionDetails));return x.result.value;
+            }
+            await call('Network.enable');
+            await call('Network.setBlockedURLs',{urls:['http://*','https://*']});
+            await call('Page.reload');
+            let count;
+            for(let i=0;i<30&&count!==56;i++){await wait(350);count=await js('document.querySelectorAll(".challenge-card").length');}
+            assert.equal(count,56);
+            assert.equal(await js('document.title'),'KaikySec Trilha');
+            assert.equal(await js('(()=>{document.getElementById("guided-timer").click();const d=document.getElementById("pomodoro");const open=d.open;document.getElementById("pom-close").click();return open;})()'),true);
+            assert.equal(await js('(()=>{const c=document.querySelector(".challenge-card");const box=c.querySelector("input[type=checkbox]");box.click();const note=c.querySelector("textarea");note.value="Teste offline";note.dispatchEvent(new Event("input",{bubbles:true}));return box.checked;})()'),true);
+            await wait(450);await call('Page.reload');
+            let done=false;
+            for(let i=0;i<24&&!done;i++){await wait(350);done=await js('Boolean(document.querySelector(".challenge-card input[type=checkbox]:checked")) && Array.from(document.querySelectorAll(".challenge-card textarea")).some(t=>t.value==="Teste offline")');}
+            assert.equal(done,true,'Offline progress or reflection not restored');
+            ws.close();
+            console.log('Published Ubuntu DEB: package installed, native Electron window in isolated X11, 56 challenges offline, Pomodoro, persisted progress and reflection passed.');
+          }
+          setTimeout(()=>{console.error('QA deadline');process.exit(1);},48000).unref();
+          main().catch(e=>{console.error(e);process.exit(1);});
+          EOF
+          xvfb-run -a -s '-screen 0 1280x800x24' /usr/bin/kaikysec-trilha --disable-gpu --user-data-dir="$RUNNER_TEMP/kaikysec-linux-qa" --remote-debugging-port=9234 --remote-allow-origins=http://127.0.0.1:9234 > native.log 2>&1 &
+          launch=$!
+          trap 'kill "$launch" 2>/dev/null || true' EXIT
+          if ! node --experimental-websocket smoke.cjs; then tail -45 native.log; exit 1; fi

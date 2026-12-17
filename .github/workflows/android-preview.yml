@@ -211,7 +211,13 @@ jobs:
           test -e /dev/kvm
           sudo chmod 666 /dev/kvm
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'emulator' "$IMAGE"
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name kaikysec-smoke --package "$IMAGE" --device pixel_2
+          export ANDROID_USER_HOME="$RUNNER_TEMP/kaikysec-android-home"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name kaikysec-smoke --package "$IMAGE" --device pixel_2 --path "$ANDROID_AVD_HOME/kaikysec-smoke.avd"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx kaikysec-smoke
           "$ANDROID_HOME/emulator/emulator" -avd kaikysec-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 >/tmp/emu.log 2>&1 &
           timeout 150 adb wait-for-device || { cat /tmp/emu.log; exit 1; }
           timeout 150 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'

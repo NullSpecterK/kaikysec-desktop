@@ -284,7 +284,7 @@ jobs:
                      <TextView android:id="@+id/kaiky_widget_next" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="2" android:ellipsize="end" android:textSize="14sp" android:textColor="#F5F2F6" android:text="@string/kaiky_widget_initial_next" android:layout_marginTop="2dp" android:textStyle="bold"/>
                      <TextView android:id="@+id/kaiky_widget_terminal_extra" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" android:textSize="9sp" android:textColor="#7CE5A5" android:visibility="gone" android:text="@string/kaiky_widget_reference_mission" android:importantForAccessibility="no"/>
                 </LinearLayout>
-                <ImageView android:id="@+id/kaiky_widget_skull" android:layout_width="74dp" android:layout_height="74dp"
+                <ImageView android:id="@+id/kaiky_widget_skull" android:layout_width="70dp" android:layout_height="70dp"
                     android:layout_gravity="center_vertical" android:layout_marginEnd="9dp"
                     android:src="@drawable/kaiky_widget_skull" android:importantForAccessibility="no"/>
               </LinearLayout>
@@ -506,7 +506,7 @@ jobs:
               return text;
             }
             private static CharSequence withCursor(String body,boolean variant){
-              SpannableString s=new SpannableString(body+(variant?" ▏":" ▌"));
+              SpannableString s=new SpannableString(body+(variant?"\u202f▏":"\u202f▌"));
               s.setSpan(new ForegroundColorSpan(GREEN),body.length(),s.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
               return s;
             }
@@ -541,7 +541,7 @@ jobs:
               rv.setTextViewText(R.id.kaiky_widget_phase_title,title.toUpperCase(Locale.ROOT));
               rv.setTextViewText(R.id.kaiky_widget_percent,pct+"%");
               rv.setTextViewText(R.id.kaiky_widget_next,withCursor(next,alt));
-              rv.setTextViewTextSize(R.id.kaiky_widget_next,TypedValue.COMPLEX_UNIT_SP,roomy?17f:full?13f:compact?11f:10f);
+              rv.setTextViewTextSize(R.id.kaiky_widget_next,TypedValue.COMPLEX_UNIT_SP,roomy?16f:full?13f:compact?11f:10f);
               rv.setInt(R.id.kaiky_widget_next,"setMaxLines",full&&fontScale<=1.45f?2:1);
               rv.setTextViewText(R.id.kaiky_widget_terminal,leading("$ ",alt?"type missao.txt":"cat missao.txt",GREEN));
               rv.setTextViewText(R.id.kaiky_widget_terminal_detail,leading("kaiky@linux:~$ ","whoami",GREEN));

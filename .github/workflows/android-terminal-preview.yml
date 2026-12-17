@@ -911,7 +911,7 @@ jobs:
             assert.equal(await selectTheme('green'),'green');
             await wait(400);
             assert.equal(await selectTheme('red'),'red');
-            assert.equal(await js('(()=>{const b=document.querySelector("#ch .it [data-s=\"2\"]"); if(!b)return false;b.click();return !!document.querySelector("#ch .it.s2");})()'),true);
+            assert.equal(await js('(()=>{const b=Array.from(document.querySelectorAll("#ch .it [data-s]")).find(v=>v.dataset.s==="2"); if(!b)return false;b.click();return !!document.querySelector("#ch .it.s2");})()'),true);
             await wait(700);
             assert.equal(await js('parseInt(document.getElementById("pct").textContent,10)>0'),true);
             await js('location.hash="#fase-02"'); await wait(750);

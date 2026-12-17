@@ -298,6 +298,13 @@ jobs:
                   Log.i(tag,"PENDING_INTENT_"+tap+" result="+target.performClick());
                 }
               }
+              try (java.io.FileOutputStream out=openFileOutput("widget-native.png",MODE_PRIVATE)) {
+                root.measure(View.MeasureSpec.makeMeasureSpec(dp(310),View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(dp(410),View.MeasureSpec.EXACTLY));
+                root.layout(0,0,dp(310),dp(410));
+                android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(dp(310),dp(410),android.graphics.Bitmap.Config.ARGB_8888);
+                root.draw(new android.graphics.Canvas(bitmap));
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);
+              } catch (java.io.IOException err) {throw new IllegalStateException("capture failed",err);}
             }
             private int dp(int x) { return Math.round(x*getResources().getDisplayMetrics().density); }
           }
@@ -363,6 +370,7 @@ jobs:
           adb shell wm size 720x1600
           adb shell wm density 320
           adb shell input keyevent 82
+          adb shell am force-stop com.google.android.apps.nexuslauncher || true
           adb shell svc wifi disable
           adb shell svc data disable
           adb install --no-incremental qa.apk
@@ -375,7 +383,8 @@ jobs:
               if [ "$(grep -c VISUAL_REMOTE_VIEWS "evidence/widget-$green.txt")" -ge 3 ]; then break; fi
               sleep 1
             done
-            adb exec-out screencap -p > "evidence/widget-$green.png"
+            adb exec-out run-as "$PACKAGE" cat files/widget-native.png > "evidence/widget-$green.png"
+            test -s "evidence/widget-$green.png"
             for size in 150x79 205x110 285x165;do grep -q "VISUAL_REMOTE_VIEWS_${size}" "evidence/widget-$green.txt"; done
           done
           for tap in 1 2; do

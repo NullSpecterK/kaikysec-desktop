@@ -1,0 +1,59 @@
+name: Linux preview clean close and reopen
+on:
+  push:
+    branches: ['build/linux-persistence-1.0.4']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native_reopen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Download same immutable preview installer
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Linux-KaikySec-1.0.4-Preview
+          run-id: 50407149774
+          github-token: ${{ github.token }}
+          path: exact-preview
+      - name: Verify checksums, install, save synthetic data, close process and reopen
+        shell: bash
+        run: |
+          (cd exact-preview && sha256sum -c SHA256SUMS.txt)
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends xvfb xauth "$PWD/exact-preview/KaikySec-Trilha-1.0.4-Linux-amd64.deb"
+          mkdir -p reopen-proof
+          xvfb-run -a -s '-screen 0 1440x1000x24' bash -c '
+            set -euo pipefail
+            mkdir -p "$RUNNER_TEMP/kaiky-native-reopen"
+            for testmode in save verify; do
+              /usr/bin/kaikysec-trilha --user-data-dir="$RUNNER_TEMP/kaiky-native-reopen" \
+                --remote-debugging-address=127.0.0.1 --remote-debugging-port=9387 \
+                "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost" \
+                > "reopen-proof/Ubuntu-$testmode-stderr.log" 2>&1 &
+              app=$!
+              trap "kill $app 2>/dev/null || true" EXIT
+              timeout 70 node desktop-linux-preview/persistence.cjs "$testmode" reopen-proof || { c=$?; tail -n 28 "reopen-proof/Ubuntu-$testmode-stderr.log"; exit "$c"; }
+              for ((i=0;i<20;i++)); do
+                kill -0 "$app" 2>/dev/null || break
+                sleep 1
+              done
+              if kill -0 "$app" 2>/dev/null; then echo "[QA] Electron did not exit gracefully"; exit 1; fi
+              wait "$app"
+              echo "[QA] Electron exited normally after $testmode"
+              trap - EXIT
+            done
+          '
+          sha256sum exact-preview/KaikySec-Trilha-1.0.4-Linux-amd64.deb > reopen-proof/Artifact-used-SHA256.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Linux-1.0.4-Closed-Reopened-QA
+          path: reopen-proof/
+          retention-days: 14

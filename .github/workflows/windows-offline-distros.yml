@@ -147,22 +147,35 @@ jobs:
             function call(method,params={}){const k=++id;return new Promise(r=>{pending.set(k,r);ws.send(JSON.stringify({id:k,method,params}));});}
             await call('Network.enable');await call('Network.setBlockedURLs',{urls:['http://*','https://*']});
             const expression='(()=>{const c=document.querySelector(".challenge-card");if(!c)return false;c.querySelector("details").open=true;const done=c.querySelector("input[type=checkbox]");if(!done.checked)done.click();const note=c.querySelector("textarea");note.value="Verificação offline da Trilha";note.dispatchEvent(new Event("input",{bubbles:true}));note.dispatchEvent(new Event("change",{bubbles:true}));note.blur();return done.checked;})()';
-            let done;for(let i=0;i<25&&!done;i++){const v=await call('Runtime.evaluate',{expression,returnByValue:true});done=v.result?.result?.value; if(!done)await wait(250);}
-            assert.equal(done,true);await wait(1400);
-            await call('Page.reload');await wait(1000);
-            const persisted=await call('Runtime.evaluate',{expression:'Boolean(document.querySelector(".challenge-card input[type=checkbox]")?.checked) && Array.from(document.querySelectorAll(".challenge-card textarea")).some(t=>t.value==="Verificação offline da Trilha")',returnByValue:true});
-            assert.equal(persisted.result?.result?.value,true,'Old version persisted fixture before upgrade');
-            ws.close();
+            if (!process.argv.includes('--verify-only')) {
+              let done;for(let i=0;i<25&&!done;i++){const v=await call('Runtime.evaluate',{expression,returnByValue:true});done=v.result?.result?.value; if(!done)await wait(250);}
+              assert.equal(done,true);await wait(1600);
+              await call('Page.reload');
+            }
+            let persisted;
+            for(let i=0;i<30&&!persisted;i++){
+              const read=await call('Runtime.evaluate',{expression:'Boolean(document.querySelector(".challenge-card input[type=checkbox]")?.checked) && Array.from(document.querySelectorAll(".challenge-card textarea")).some(t=>t.value==="Verificação offline da Trilha")',returnByValue:true});
+              persisted=read.result?.result?.value;
+              if(!persisted)await wait(400);
+            }
+            assert.equal(persisted,true,process.argv.includes('--verify-only')?'Old version retained fixture after a full exit and relaunch':'Old version fixture survived reload');
+            console.log(process.argv.includes('--verify-only')?'Old app relaunch: progress and reflection persisted on disk':'Old app reload: progress and reflection persisted');
+            const closed=new Promise(resolve=>{ws.onclose=resolve;});
+            ws.send(JSON.stringify({id:++id,method:'Browser.close'}));
+            await Promise.race([closed,wait(5000)]);
           })().catch(e=>{console.error(e);process.exit(1)});
           setTimeout(()=>process.exit(1),45000).unref();
           '@ | Set-Content seed-old.cjs -Encoding utf8NoBOM
-          $p = Start-Process $oldApp.FullName -ArgumentList '--remote-debugging-port=9327','--remote-allow-origins=http://127.0.0.1:9327','--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE localhost"' -PassThru
-          try {
-            node --experimental-websocket seed-old.cjs
-            if ($LASTEXITCODE -ne 0) { throw 'Could not seed 1.0.1 with test progress and reflection' }
-          } finally {
-            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
-            Start-Sleep -Seconds 2
+          foreach ($mode in @('--seed','--verify-only')) {
+            $p = Start-Process $oldApp.FullName -ArgumentList '--remote-debugging-port=9327','--remote-allow-origins=http://127.0.0.1:9327','--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE localhost"' -PassThru
+            try {
+              node --experimental-websocket seed-old.cjs $mode
+              if ($LASTEXITCODE -ne 0) { throw "Could not verify baseline 1.0.1 data: $mode" }
+              if (!$p.WaitForExit(15000)) { throw "Baseline 1.0.1 did not exit normally: $mode" }
+            } finally {
+              if (!$p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+              Start-Sleep -Seconds 2
+            }
           }
           $setup = Start-Process $file.FullName -ArgumentList '/S' -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw 'Silent install failed' }

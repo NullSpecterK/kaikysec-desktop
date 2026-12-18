@@ -1,0 +1,75 @@
+name: KaikySec Linux distro logos preview
+on:
+  push:
+    branches: [build/linux-offline-distros-preview]
+    paths: ['.github/workflows/linux-offline-distros.yml','tools/offline-distros/**']
+permissions:
+  contents: read
+jobs:
+  fedora-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install RPM build tools
+        run: |
+          sudo apt-get -q update
+          sudo apt-get -qy install rpm cpio
+      - name: Rebuild checksum-verified Fedora preview
+        working-directory: tools/offline-distros
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 fetch-assets.py
+          curl -fLsS --max-time 120 --retry 2 -o original.rpm https://github.com/NullSpecterK/kaikysec-desktop/releases/download/v1.0.0-preview.1/kaikysec-trilha-1.0.0-1.x86_64.rpm
+          echo '9d24faef9a98c86b24cad4cec9607ba49dbff0bda9d9388c0bebb6987fd6b6c5  original.rpm' | sha256sum -c -
+          mkdir -p payload rpmwork out
+          (cd payload; rpm2cpio ../original.rpm | cpio -idmu --no-absolute-filenames --quiet)
+          patch=payload/opt/kaikysec-trilha/resources/app.asar
+          python3 patch-asar.py "$patch" patched.asar
+          install -m "$(stat -c %a "$patch")" patched.asar "$patch"
+          test "$(rpm -qp --qf '%{NAME}' original.rpm)" = kaikysec-trilha
+          rpm -qp --scripts original.rpm > originals-scripts.txt
+          test ! -s originals-scripts.txt
+          {
+            echo 'Name: kaikysec-trilha'
+            echo 'Version: 1.0.2'
+            echo 'Release: 0.1.preview.1'
+            echo 'Summary: KaikySec Trilha de Ciberseguranca para desktop'
+            echo 'License: Proprietary'
+            echo 'URL: https://kaikysec.vercel.app/'
+            echo 'AutoReqProv: no'
+            echo '%define __os_install_post %{nil}'
+            echo '%define _build_id_links none'
+            rpm -qp --requires original.rpm | awk '!/^rpmlib\(/ {print "Requires: "$0}'
+            echo '%description'
+            echo 'Trilha gratuita em portugues. Previa com logos e capas offline.'
+            echo '%install'
+            echo 'mkdir -p "%{buildroot}"'
+            printf 'cp -a "%s/." "%%{buildroot}/"\n' "$PWD/payload"
+            echo '%files'
+            echo '%defattr(-,root,root,-)'
+            rpm -qpl original.rpm | while IFS= read -r f; do
+              if [[ -d "payload$f" && ! -L "payload$f" ]]; then printf '%%dir "%s"\n' "$f"; else printf '"%s"\n' "$f"; fi
+            done
+          } > kaikysec.spec
+          rpmbuild --define "_topdir $PWD/rpmwork" -bb kaikysec.spec
+          f=rpmwork/RPMS/x86_64/kaikysec-trilha-1.0.2-0.1.preview.1.x86_64.rpm
+          test -s "$f"
+          diff -u <(rpm -qpl original.rpm | sort) <(rpm -qpl "$f" | sort)
+          diff -u <(rpm -qp --requires original.rpm | grep -v '^rpmlib(' | sort) <(rpm -qp --requires "$f" | grep -v '^rpmlib(' | sort)
+          rpm -qp --qf '%{NAME} %{VERSION}-%{RELEASE} %{ARCH}\n' "$f"
+          mkdir verify
+          (cd verify; rpm2cpio "../$f" | cpio -idmu --no-absolute-filenames --quiet)
+          cmp patched.asar verify/opt/kaikysec-trilha/resources/app.asar
+          python3 verify-asar.py verify/opt/kaikysec-trilha/resources/app.asar
+          node verify-offline.cjs
+          cp "$f" out/
+          (cd out; sha256sum *.rpm | tee SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kaikysec-fedora-offline-distros-preview
+          path: tools/offline-distros/out/*
+          if-no-files-found: error

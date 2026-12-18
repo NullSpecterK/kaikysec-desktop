@@ -40,7 +40,7 @@ const until=async(fn)=>{let why;for(let i=0;i<70;i++){try{const found=await fn()
       for(const file of paths){
         const response=await fetch('/'+file);
         if(!response.ok)throw new Error('Approved asset not served: '+file+' '+response.status);
-        if(/\.(svg|png|jpg|jpeg|webp|avif)$/i.test(file)){
+        if(/\.(svg|png|jpg|jpeg|webp|avif|ico)$/i.test(file)){
           const image=new Image();image.src='/'+file;
           await image.decode();
           if(!image.naturalWidth||!image.naturalHeight)throw new Error('Image invalid: '+file);

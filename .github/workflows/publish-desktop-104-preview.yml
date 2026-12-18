@@ -1,0 +1,117 @@
+name: Publish approved Windows and Debian 1.0.4 preview
+on:
+  push:
+    branches: [release/windows-deb-1.0.4-preview]
+    paths: ['.github/workflows/publish-desktop-104-preview.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: kaikysec-desktop-preview-v1-0-4
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'NullSpecterK/kaikysec-desktop' && github.ref == 'refs/heads/release/windows-deb-1.0.4-preview' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: NullSpecterK/kaikysec-desktop
+      TAG: v1.0.4-preview.1
+      TARGET: 8b13724bd8c9ab7bf398953bbe10e29a763aceea
+    steps:
+      - name: Check release and tag conflicts
+        shell: bash
+        run: |
+          set -euo pipefail
+          for endpoint in "repos/$REPO/releases/tags/$TAG" "repos/$REPO/git/ref/tags/$TAG"; do
+            if gh api "$endpoint" > "$RUNNER_TEMP/kaikysec-conflict.json" 2>"$RUNNER_TEMP/kaikysec-conflict.err"; then
+              echo "Refusing to overwrite existing release or tag: $TAG"; exit 1
+            elif ! grep -Fq 'HTTP 404' "$RUNNER_TEMP/kaikysec-conflict.err"; then
+              cat "$RUNNER_TEMP/kaikysec-conflict.err"; exit 1
+            fi
+          done
+      - name: Download only approved prior artifacts and verify bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/kaikysec-approved/assets"
+          cd "$RUNNER_TEMP/kaikysec-approved"
+          gh api "repos/$REPO/actions/artifacts/17274917838/zip" > windows.zip &
+          win=$!
+          gh api "repos/$REPO/actions/artifacts/17275491637/zip" > linux.zip &
+          lin=$!
+          wait "$win"
+          wait "$lin"
+          echo '8551cac0e0614b8b2540f52eb5dd091ec9d92a03090ff0ad0ae9f8ac37954989  windows.zip' | sha256sum -c -
+          echo 'c0e9a464b5a0de07431428a8581fde6e3e29a67b105616239be0fd56d31219ad  linux.zip' | sha256sum -c -
+          python - <<'PY'
+          import hashlib, os, pathlib, shutil, zipfile
+          rows = [
+              ("windows.zip","KaikySec-Trilha-1.0.4-Windows-x64.exe",124170651,"feefb3cd3075b4191a65d5c53cf7bf9fa3f48c3f3245b8afe040f89b7d260013"),
+              ("linux.zip","KaikySec-Trilha-1.0.4-Linux-amd64.deb",104193840,"368bdf914d40368d496d42034d8bde622097b5bad7e461d6bdca2124dca40de5"),
+          ]
+          assets=pathlib.Path("assets")
+          for archive,name,size,digest in rows:
+              with zipfile.ZipFile(archive) as z:
+                  assert z.namelist().count(name)==1
+                  info=z.getinfo(name)
+                  assert info.file_size==size and not info.is_dir()
+                  with z.open(info) as src, (assets/name).open("wb") as dst:
+                      shutil.copyfileobj(src,dst,1024*1024)
+              with (assets/name).open("rb") as src:
+                  assert hashlib.file_digest(src,"sha256").hexdigest()==digest
+              assert (assets/name).stat().st_size==size
+              print(name,size,digest)
+          (assets/"SHA256SUMS.txt").write_text("".join(f"{digest}  {name}\n" for archive,name,size,digest in rows))
+          PY
+      - name: Create draft, verify uploaded assets and publish only as pre-release
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/kaikysec-approved"
+          cat > release.md <<'NOTES'
+          Prévia da KaikySec Trilha 1.0.4 para Windows 10/11 x64 e Debian/Ubuntu amd64. Não é uma versão estável e não substitui os pacotes Fedora, Arch ou Android. O PWA continua disponível no site oficial.
+          
+          | Sistema | Arquivo | Tamanho |
+          | --- | --- | ---: |
+          | Windows 10/11 x64 | KaikySec-Trilha-1.0.4-Windows-x64.exe | 124.170.651 bytes |
+          | Debian/Ubuntu amd64 | KaikySec-Trilha-1.0.4-Linux-amd64.deb | 104.193.840 bytes |
+          
+          **Windows:** o instalador não é assinado e o SmartScreen pode mostrar um aviso. Confira o SHA-256 antes de executar. Prefira o PWA se não quiser usar um instalador sem assinatura.
+          
+          **Debian/Ubuntu:** pacote sem assinatura GPG. Confira o SHA-256 e abra o arquivo no instalador de pacotes ou use `sudo apt install ./KaikySec-Trilha-1.0.4-Linux-amd64.deb`.
+          
+          Faça backup antes de atualizar. Os pacotes locais não se atualizam automaticamente. Progresso e reflexões do aplicativo ficam separados do navegador. Para entrar, cadastrar ou recuperar sua conta de Anotações, use a [Trilha oficial no navegador](https://kaikysec.vercel.app/trilha.html#study-notes).
+          
+          Visual da implantação aprovada, com as 52 capas e os 40 emblemas empacotados. Validação em [runner Windows](https://github.com/NullSpecterK/kaikysec-desktop/actions/runs/50406827837) e [Ubuntu com sessão gráfica virtual](https://github.com/NullSpecterK/kaikysec-desktop/actions/runs/50407149774), não em máquinas físicas. A instalação e desinstalação foram verificadas. No Windows, a atualização por cima da prévia 1.0.3 preservou progresso e reflexão sintéticos.
+          
+          As somas dos dois instaladores estão em `SHA256SUMS.txt`.
+          NOTES
+          gh release create "$TAG" --repo "$REPO" --draft --prerelease --latest=false --target "$TARGET" --title 'KaikySec Trilha 1.0.4 (prévia Windows e Debian/Ubuntu)' --notes-file release.md
+          release_id=$(gh api "repos/$REPO/releases?per_page=50" --jq ".[] | select(.tag_name == \"$TAG\" and .draft == true) | .id")
+          [[ "$release_id" =~ ^[0-9]+$ ]]
+          gh release upload "$TAG" --repo "$REPO" assets/KaikySec-Trilha-1.0.4-Windows-x64.exe assets/KaikySec-Trilha-1.0.4-Linux-amd64.deb assets/SHA256SUMS.txt
+          for attempt in $(seq 1 12); do
+            gh api "repos/$REPO/releases/$release_id" > draft.json
+            if jq -e '(.assets|length)==3 and (.assets|all(.state=="uploaded" and (.digest|type)=="string"))' draft.json >/dev/null; then break; fi
+            sleep 5
+          done
+          python - <<'PY'
+          import hashlib,json,pathlib,os
+          draft=json.loads(pathlib.Path("draft.json").read_text())
+          assert draft["draft"] is True and draft["prerelease"] is True
+          assert draft["tag_name"]==os.environ["TAG"] and draft["target_commitish"]==os.environ["TARGET"]
+          assets=pathlib.Path("assets")
+          assert sorted(a["name"] for a in draft["assets"])==sorted(a.name for a in assets.iterdir())
+          for a in draft["assets"]:
+              f=assets/a["name"]
+              with f.open("rb") as stream:
+                  assert a["digest"]=="sha256:"+hashlib.file_digest(stream,"sha256").hexdigest()
+              assert a["size"]==f.stat().st_size
+              print("Uploaded and verified",a["name"],a["size"],a["digest"])
+          PY
+          gh api "repos/$REPO/releases/$release_id" --method PATCH -F draft=false -F prerelease=true -f make_latest=false > public.json
+          jq -e --arg tag "$TAG" '.draft == false and .prerelease == true and .tag_name == $tag and (.assets|length)==3' public.json >/dev/null
+          jq -r '.html_url, (.assets[] | [.name,.browser_download_url,.size,.digest] | @tsv)' public.json

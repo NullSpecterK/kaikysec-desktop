@@ -241,7 +241,7 @@ jobs:
             for(const [width,pad] of [[1180,'24px'],[390,'16px']]){
               await call('Emulation.setDeviceMetricsOverride',{width,height:800,mobile:false,deviceScaleFactor:1});
               await wait(350);
-              const proof=await js("(()=>({cards:document.querySelectorAll('#fase-01>.it').length,pad:getComputedStyle(document.querySelector('#fase-01>.it')).padding,overflow:document.documentElement.scrollWidth-innerWidth,cta:Math.round(document.querySelector('.start-primary').getBoundingClientRect().height),installOrder:Array.from(document.querySelectorAll('#instalar-app .dl-card')).map(x=>x.getAttribute('aria-label'))}))()");
+              const proof=await js("(()=>({cards:document.querySelectorAll('#fase-01>.it').length,pad:getComputedStyle(document.querySelector('#fase-01>.it')).padding,overflow:Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth),cta:Math.round(document.querySelector('.start-primary').getBoundingClientRect().height),installOrder:Array.from(document.querySelectorAll('#instalar-app .dl-card')).map(x=>x.getAttribute('aria-label'))}))()");
               assert.deepEqual(proof,{cards:8,pad,overflow:0,cta:48,installOrder:['Pelo navegador (PWA)','Windows','Linux','Android']});
             }
             await call('Emulation.setDeviceMetricsOverride',{width:1180,height:800,mobile:false,deviceScaleFactor:1});
@@ -294,7 +294,14 @@ jobs:
           path: |
             buildapp/dist/KaikySec-Trilha-1.0.4-Windows-x64.exe
             buildapp/dist/SHA256SUMS-windows.txt
-            buildapp/dist/screenshots/*.png
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+      - name: Store separate native screenshots
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kaikysec-windows-approved-visual-screenshots
+          path: buildapp/dist/screenshots/*.png
           compression-level: 0
           retention-days: 3
           if-no-files-found: error

@@ -9,7 +9,6 @@ const until=async(fn)=>{let why;for(let i=0;i<70;i++){try{const found=await fn()
     const choices=await (await fetch('http://127.0.0.1:9387/json/list')).json();
     return choices.find(item=>item.type==='page'&&item.url.startsWith('kaikysec://app/trilha.html'));
   });
-  assert.match(target.title,/KaikySec|Trilha de Cibersegurança/i);
   const ws=new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
   const pending=new Map();let id=0;
@@ -30,6 +29,8 @@ const until=async(fn)=>{let why;for(let i=0;i<70;i++){try{const found=await fn()
     await call('Network.setBlockedURLs',{urls:['http://*','https://*']});
     await call('Page.enable');
     await until(()=>evaluate(()=>document.querySelectorAll('.challenge-card').length===56 && !!document.querySelector('#fase-01')));
+    const title=await evaluate(()=>document.title);
+    assert.match(title,/KaikySec|Trilha de Cibersegurança/i);
     const data=await evaluate(async (paths)=>{
       const res={phaseCards:document.querySelectorAll('#rail .cd').length,
         challenges:document.querySelectorAll('.challenge-card').length,
@@ -73,7 +74,7 @@ const until=async(fn)=>{let why;for(let i=0;i<70;i++){try{const found=await fn()
     await evaluate(()=>document.querySelector('#fase-01').scrollIntoView({block:'start'}));
     const phase=await call('Page.captureScreenshot',{format:'png'});
     fs.writeFileSync(out+'/Ubuntu-Fase01.png',Buffer.from(phase.data,'base64'));
-    const results={native:process.platform,title:target.title,local: data,features:ui,network:'DNS externo desabilitado no teste; HTTP/HTTPS também bloqueados por CDP'};
+    const results={native:process.platform,title,local: data,features:ui,network:'DNS externo desabilitado no teste; HTTP/HTTPS também bloqueados por CDP'};
     fs.writeFileSync(out+'/Ubuntu-native-smoke.json',JSON.stringify(results,null,2));
     console.log(JSON.stringify(results));
   } finally{ws.close();}

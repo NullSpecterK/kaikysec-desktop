@@ -43,7 +43,7 @@ jobs:
               > "$1/Ubuntu-app-stderr.log" 2>&1 &
             app=$!
             trap "kill $app 2>/dev/null || true" EXIT
-            timeout 145 node desktop-linux-preview/smoke.cjs desktop-linux-preview/manifest.json "$1"
+            timeout 145 node desktop-linux-preview/smoke.cjs desktop-linux-preview/manifest.json "$1" || { code=$?; tail -n 45 "$1/Ubuntu-app-stderr.log"; exit "$code"; }
           ' smoke "$out"
       - name: Store packages, checksums, and native Ubuntu evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

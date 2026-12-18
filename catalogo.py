@@ -8,7 +8,7 @@ for item in sorted(items, key=lambda x: x['status'] != 'Teste'):
     table.append(f"| {item['system']} | {item['status']} | [{url.split('/')[-1]}]({url}) | {item['bytes']} | {item['sha256']} |")
 path = Path('README.md')
 intro = path.read_text(encoding='utf8').split('## Pacotes')[0]
-path.write_text(intro.rstrip() + '\n\n## Pacotes\n\n' + '\n'.join(table) + '\n', encoding='utf8')
+path.write_text(intro.rstrip() + '\n\n## Pacotes\n\n' + '\n'.join(table) + '\n', encoding='utf8', newline='\n')
 
 # Com os três projetos na mesma pasta, confira os links antes da publicação.
 import sys

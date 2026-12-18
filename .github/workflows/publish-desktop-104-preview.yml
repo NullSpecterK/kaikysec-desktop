@@ -21,17 +21,17 @@ jobs:
       TAG: v1.0.4-preview.1
       TARGET: 8b13724bd8c9ab7bf398953bbe10e29a763aceea
     steps:
-      - name: Check release and tag conflicts
+      - name: Validate existing draft and no tag conflict
         shell: bash
         run: |
           set -euo pipefail
-          for endpoint in "repos/$REPO/releases/tags/$TAG" "repos/$REPO/git/ref/tags/$TAG"; do
-            if gh api "$endpoint" > "$RUNNER_TEMP/kaikysec-conflict.json" 2>"$RUNNER_TEMP/kaikysec-conflict.err"; then
-              echo "Refusing to overwrite existing release or tag: $TAG"; exit 1
-            elif ! grep -Fq 'HTTP 404' "$RUNNER_TEMP/kaikysec-conflict.err"; then
-              cat "$RUNNER_TEMP/kaikysec-conflict.err"; exit 1
-            fi
-          done
+          gh api "repos/$REPO/releases/488587823" > "$RUNNER_TEMP/kaikysec-approved-draft.json"
+          jq -e --arg tag "$TAG" --arg target "$TARGET" '.draft == true and .prerelease == true and .tag_name == $tag and .target_commitish == $target and (.assets|length)==0' "$RUNNER_TEMP/kaikysec-approved-draft.json" >/dev/null
+          if gh api "repos/$REPO/git/ref/tags/$TAG" > /dev/null 2>"$RUNNER_TEMP/kaikysec-conflict.err"; then
+            echo "Refusing to overwrite existing tag"; exit 1
+          elif ! grep -Fq 'HTTP 404' "$RUNNER_TEMP/kaikysec-conflict.err"; then
+            cat "$RUNNER_TEMP/kaikysec-conflict.err"; exit 1
+          fi
       - name: Download only approved prior artifacts and verify bytes
         shell: bash
         run: |
@@ -71,28 +71,17 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/kaikysec-approved"
-          cat > release.md <<'NOTES'
-          Prévia da KaikySec Trilha 1.0.4 para Windows 10/11 x64 e Debian/Ubuntu amd64. Não é uma versão estável e não substitui os pacotes Fedora, Arch ou Android. O PWA continua disponível no site oficial.
-          
-          | Sistema | Arquivo | Tamanho |
-          | --- | --- | ---: |
-          | Windows 10/11 x64 | KaikySec-Trilha-1.0.4-Windows-x64.exe | 124.170.651 bytes |
-          | Debian/Ubuntu amd64 | KaikySec-Trilha-1.0.4-Linux-amd64.deb | 104.193.840 bytes |
-          
-          **Windows:** o instalador não é assinado e o SmartScreen pode mostrar um aviso. Confira o SHA-256 antes de executar. Prefira o PWA se não quiser usar um instalador sem assinatura.
-          
-          **Debian/Ubuntu:** pacote sem assinatura GPG. Confira o SHA-256 e abra o arquivo no instalador de pacotes ou use `sudo apt install ./KaikySec-Trilha-1.0.4-Linux-amd64.deb`.
-          
-          Faça backup antes de atualizar. Os pacotes locais não se atualizam automaticamente. Progresso e reflexões do aplicativo ficam separados do navegador. Para entrar, cadastrar ou recuperar sua conta de Anotações, use a [Trilha oficial no navegador](https://kaikysec.vercel.app/trilha.html#study-notes).
-          
-          Visual da implantação aprovada, com as 52 capas e os 40 emblemas empacotados. Validação em [runner Windows](https://github.com/NullSpecterK/kaikysec-desktop/actions/runs/50406827837) e [Ubuntu com sessão gráfica virtual](https://github.com/NullSpecterK/kaikysec-desktop/actions/runs/50407149774), não em máquinas físicas. A instalação e desinstalação foram verificadas. No Windows, a atualização por cima da prévia 1.0.3 preservou progresso e reflexão sintéticos.
-          
-          As somas dos dois instaladores estão em `SHA256SUMS.txt`.
-          NOTES
-          gh release create "$TAG" --repo "$REPO" --draft --prerelease --latest=false --target "$TARGET" --title 'KaikySec Trilha 1.0.4 (prévia Windows e Debian/Ubuntu)' --notes-file release.md
-          release_id=$(gh api "repos/$REPO/releases?per_page=50" --jq ".[] | select(.tag_name == \"$TAG\" and .draft == true) | .id")
-          [[ "$release_id" =~ ^[0-9]+$ ]]
-          gh release upload "$TAG" --repo "$REPO" assets/KaikySec-Trilha-1.0.4-Windows-x64.exe assets/KaikySec-Trilha-1.0.4-Linux-amd64.deb assets/SHA256SUMS.txt
+          release_id=488587823
+          for file in assets/KaikySec-Trilha-1.0.4-Windows-x64.exe assets/KaikySec-Trilha-1.0.4-Linux-amd64.deb assets/SHA256SUMS.txt; do
+            name="${file##*/}"
+            curl --fail-with-body --silent --show-error --max-time 130 --output uploaded.json \
+              --header "Authorization: Bearer $GH_TOKEN" \
+              --header "Accept: application/vnd.github+json" \
+              --header "Content-Type: application/octet-stream" \
+              --data-binary "@$file" \
+              "https://uploads.github.com/repos/$REPO/releases/$release_id/assets?name=$name"
+            jq -e --arg name "$name" '.name == $name and .state == "uploaded"' uploaded.json >/dev/null
+          done
           for attempt in $(seq 1 12); do
             gh api "repos/$REPO/releases/$release_id" > draft.json
             if jq -e '(.assets|length)==3 and (.assets|all(.state=="uploaded" and (.digest|type)=="string"))' draft.json >/dev/null; then break; fi

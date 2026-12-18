@@ -1,0 +1,72 @@
+name: Linux approved-app preview
+on:
+  push:
+    branches: ['build/linux-approved-1.0.4']
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  build_and_test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - name: Checkout isolated packaging branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Set up Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install packaging and Linux desktop test tools
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends xvfb xauth rpm libarchive-tools zstd desktop-file-utils
+      - name: Build packages from exact hash-pinned approved visual
+        run: bash desktop-linux-preview/build.sh
+      - name: Install and open signed-by-none preview .deb under Ubuntu X11
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$PWD/linux-output"
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "$out/KaikySec-Trilha-1.0.4-Linux-amd64.deb"
+          dpkg-query -W -f='${Package} ${Version} ${Architecture} ${Status}\n' kaikysec-trilha
+          desktop-file-validate /usr/share/applications/kaikysec-trilha.desktop
+          test -u /opt/kaikysec-trilha/chrome-sandbox
+          echo 'Installed SUID sandbox helper from official hash-pinned Electron release.'
+          xvfb-run -a -s '-screen 0 1440x1000x24' bash -c '
+            set -eu
+            mkdir -p "$RUNNER_TEMP/kaiky-native-profile"
+            /usr/bin/kaikysec-trilha --user-data-dir="$RUNNER_TEMP/kaiky-native-profile" \
+              --remote-debugging-address=127.0.0.1 --remote-debugging-port=9387 \
+              "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost" \
+              > "$1/Ubuntu-app-stderr.log" 2>&1 &
+            app=$!
+            trap "kill $app 2>/dev/null || true" EXIT
+            timeout 145 node desktop-linux-preview/smoke.cjs desktop-linux-preview/manifest.json "$1"
+          ' smoke "$out"
+      - name: Store packages, checksums, and native Ubuntu evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Linux-KaikySec-1.0.4-Preview
+          path: linux-output/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+
+  verify_artifacts:
+    needs: build_and_test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Download the generated preview artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Linux-KaikySec-1.0.4-Preview
+          path: verified
+      - name: Verify each downloaded package
+        working-directory: verified
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          stat -c '%s %n' ./*.deb ./*.rpm ./*.pkg.tar.zst
+          grep -F '"assets": 105' Ubuntu-native-smoke.json

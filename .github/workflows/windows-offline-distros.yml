@@ -1,0 +1,259 @@
+name: KaikySec Windows offline distro logos preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [build/windows-offline-distros-preview]
+    paths: ['.github/workflows/windows-offline-distros.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Extract the checksum-pinned public Linux renderer
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/NullSpecterK/kaikysec-desktop/releases/download/v1.0.0-preview.1/KaikySec-Trilha-1.0.0-Linux-amd64.deb'
+          curl.exe --fail --location --silent --show-error $url -o public.deb
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download public release' }
+          if ((Get-FileHash public.deb -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9e814ab45f2be14f74eb42e2ff456549c4c38e64e883f40fa226a3b905059d09') { throw 'Unexpected input checksum' }
+          7z x public.deb -y '-ostage'
+          if ($LASTEXITCODE -ne 0) { throw 'DEB extraction failed' }
+          $data = Get-ChildItem stage -Filter 'data.tar.*' | Select-Object -First 1
+          if (!$data) { throw 'Data archive unavailable' }
+          7z x $data.FullName -y '-ostage'
+          if ($LASTEXITCODE -ne 0) { throw 'Tar decompression failed' }
+          7z x stage/data.tar -y '-ostage' '*app.asar' -r
+          if ($LASTEXITCODE -ne 0) { throw 'Tar extraction failed' }
+          $asar = Get-ChildItem stage -Recurse -Filter app.asar | Select-Object -First 1
+          if (!$asar) { throw 'Public renderer file unavailable' }
+          npm install --no-save --ignore-scripts --no-fund --no-audit @electron/asar@3.4.1
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install pinned extractor' }
+          node -e 'require("@electron/asar").extractAll(process.argv[1],"buildapp")' $asar.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'ASAR extraction failed' }
+          @'
+          const {readFileSync,writeFileSync,mkdirSync}=require('node:fs');
+          const {createHash}=require('node:crypto');
+          const assert=require('node:assert/strict');
+          const covers={"9780062407801.jpg":"36257381e4e865d831c8bc4d32680d961897b753519b181ad420ffcf6d1e25b5","9780132350884.jpg":"ac99143aa845aeb13e3d3a2b9ddd6dac30919c3a95c06117421dbc9301ffb78f","9780134494166.jpg":"4ae04bf5de51fc05a3f242a7bca6aabae09e69ecebd406584d7dcb7317562878","9780321125217.jpg":"056a0e2c10619567f5d5a067229a9862a6717bb4b8228daf0926659bf1593bc8","9780525564638.jpg":"c903f556d1c22decfa101646c034a042f376a513b871d766d03c0d6dc64b80bd","9780544227750.jpg":"42faddf958fd4099fb673207b58463b7a9b200467e7de712d50be65e7ac2e8dd","9780593315613.jpg":"9c30b0c5af21ad1cc2469d23a0554e6ee3d17ee24f3fdced86af85b17d4f580f","9780764542800.jpg":"2b58ba9b7d5e1dd28dae325fc28e047618a88df4ce07dfedb9f3f2117d319930","9780764569593.jpg":"f59c74c91f5768003f8a552428bc2d65cde050e004b5e190b0969002bff6a0be","9780770436193.jpg":"fec014405304c1a6e044b34981f8de42c02e4c3d260683809ad614290f43efef","9781118026472.jpg":"13b8df9c446e56e6a9b28f7033526da5517308ac2938f531fb04c77d7df934d2","9781119396215.jpg":"428d38f3d26c7669c841e8443954453883c7a21481b4efb89b77c63cbb3fccec","9781119561453.jpg":"d391502d60d65a10b32705a9b5b6272cd05454e97a0f8757f9e6177097f0cec2","9781394152872.jpg":"443a15d64078b70eec45cb164ac12a2aaab60cb359e8ea9cab99baec5c11b914","9781394348121.jpg":"b8f05f9b6494006037706619d9e0dffa9f9183741cbbcc41524781e9fdf3d82a","9781526652539.jpg":"2c7a53bd8f30969668371245f0bbf3bf136174df479bbd9ae03cf2db26579129","9781593271442.jpg":"2c92f6ab0eb833c76389833fce557efe887933d735d9480c637a41e1f99ea800","9781593272906.jpg":"6729c86d52c12a6abac48c7449b0fd997422c8f7d98cc1e75eb7067a3a6dc445","9781593275648.jpg":"4f130255e0a18ad3636f4e6b409105910f7f1ddab39cd6843f1c4c08ffb9dfd0","9781593278557.jpg":"21d14a8133ae2a1594652f1b7d97dac065ae238e07bf9f225f481b47e2b4dc64","9781617296710.jpg":"e77871e56a1b749b32621cf0f39fd3ae4ad90714c918926412d6682f912d5b85","9781668048160.jpg":"b507358a3126c5d7dc90467ef21d64228fc7d1988028b11bf6ecaeca49a549fb","9781718500983.jpg":"8535425363f23b35f357d65b378e1995327a19f8be81fbacf8cb65b826c9cdc1","9781718501126.jpg":"a52d8625650ea06237818abc82344032e2c5cfac6bf52af0c924f1148fbc24ca","9781718501287.jpg":"434b10d0c0f5afb69bcfc723d996bfdc89f27a45fa5d0af44e9c3fa1dc8f0c0a","9781718501485.jpg":"9c563ad99bb60e321029a7ea990d7398eceafe736bb05b3e229be54de376faf6","9781718501874.jpg":"e9541804167622dc808c9cc324749542a072049ef0dc9dcf21d531538e668b8e","9781980901754.jpg":"b8b81462194f4c5a9702d7b94a5d4172677411f18227fe906e4fb5c1ee5b1759","9781982171452.jpg":"2ee5031a464adb13789b8d601332da7304f8261ffbfa2a503511c5b98b9d4f44","9786550440183.jpg":"84ba5833f5929239d826aeef0fc71095d2f94d3213a91d9cd6c888bf12d88c29","9788539004119.jpg":"c2d23f93c09b8b30b23fcf130d30f574227b388f3e602887d8af87275cd058e3","9788574528601.jpg":"24e12084199cefbfd952788f3db82037b1461e4403d258920fb437200996d9b1","9798341661264.jpg":"f9a4aa5ae3e35ae2d1335ee7683b2565c938fccab83e1ce0edef60637c4b7484","analise-pacotes-na-pratica.jpg":"46fbc9e224320ae0f39c160d87d549625b40c5ead5d0379b6e68d21110e03acf","analise-trafego-tcp-ip.jpg":"cb3974679fa6b2052db5f76adfaf7db98baa1d6862656363b5f27b3117d8ab55","aprenda-computacao-forense.jpg":"469bea35619723c5dc6cc6ecc712f7a4e3afa87e3d41873680eb37292e343ce4","como-funciona-o-linux.jpg":"dcb35fc4e159f8166eb9bbfdc28ade5407761afc5e7ebf1de99092416f86b862","construindo-uma-carreira-em-ciberseguranca.jpg":"2bc430f35f990969b7aa29ac9304adf906256e6f88c3da908d3dc6fa88c8d897","criptografia-segredos-2ed.jpg":"e9548c2533835edd6685f62a31b57e6cb83493121bf7cd8d3999362c4eb92183","devops-com-kubernetes.jpg":"022ea3ebaf4a1c70e84471ea5fe19f5162e974dce2070efe5cf6e411714f4937","entendendo-algoritmos-2ed.jpg":"ba315c3386710dd20915c1268d520d4c1043de4367ba58d3747183c5886ab3dd","guia-http.jpg":"bd03ad2a214ddf3f616036b6a008519c59ef00b9cc4d93d1142e3c2924844dc0","ia-generativa-para-desenvolvimento-software.jpg":"f30ac12a6ddf8150facbee009d231ea35f5dd4a3c5077d1a7cc8be2bb70396dc","introducao-pentest-2ed.jpg":"0a6890b50a42bd8e1b5e8090c4b80bcfa5178f11dc099c58ddaf8738014cae10","introducao-python-4ed.jpg":"273a9c8333a8447de4b28c3e809d4058685ec4a8c09d163a7d0666d53444c6d8","introgithub.jpg":"076355de9d2dd4abb1011a9c3933f4c2d8187dbd695042db796e3afe9009b223","linux-guia-pratico-4ed.jpg":"bc7b406a697fde49557a719216f026246f826d97cc329f257e755710101795ba","llms-as-partes-dificeis.jpg":"ef047d58b26b334a65f06d5cd4c7105a62c8bc451ebd76284b8102be9364bd9b","pentest-em-aplicacoes-web.jpg":"584311387f6a80812f62fb35523cda28a6de2b7277b3a949c918640b8c1e60ff","primeiros-passos-docker.jpg":"52c030e3ff60770516741f8e00827be0ed4c85515ce4eea372af9da8d8ce2188","programacao-web-com-node-express.jpg":"b0095db7b38c4b5825a66d8b39ac40d7d6fe803e43a5ee89e401e400f33e8013","wireshark-para-profissionais-de-seguranca.jpg":"e6d67f1238e1e2cbada44fc6c4ba17007515b5c37c375d5e4d3b18fe0680d588"};
+          async function main(){
+            mkdirSync('buildapp/trilha/livros',{recursive:true});
+            for (const batch of Array.from({length:7},(_,i)=>Object.entries(covers).slice(i*8,i*8+8))){
+              await Promise.all(batch.map(async ([name,hash])=>{
+                for(let attempt=0;;attempt++){
+                  try {
+                    const res=await fetch('https://kaikysec.vercel.app/livros/'+name,{redirect:'error',signal:AbortSignal.timeout(25000)});
+                    assert.equal(res.status,200,name);
+                    const bytes=Buffer.from(await res.arrayBuffer());
+                    assert.equal(createHash('sha256').update(bytes).digest('hex'),hash,name);
+                    writeFileSync('buildapp/trilha/livros/'+name,bytes);
+                    break;
+                  } catch(err){ if(attempt>=2)throw err; }
+                }
+              }));
+            }
+            const apply=(file,prior,next)=>{
+              const original=readFileSync(file,'utf8');
+              assert.equal(original.split(prior).length,2,'expected one patch marker: '+file);
+              writeFileSync(file,original.replace(prior,()=>next));
+            };
+            apply('buildapp/trilha/trilha.html',"0}#instalar-app button{min-height:44px}#instalar-app p{max-width:75ch","0}#instalar-app button{min-height:44px}#instalar-app p{max-width:75ch}.read-cover-fallback{display:grid;align-content:center;gap:.35rem;min-height:110px;max-width:96px;padding:.35rem;border:1px solid currentColor;border-radius:.25rem;text-align:center;overflow-wrap:anywhere}.read-cover-fallback small,.read-cover-fallback span{font-size:.65rem}.read-cover-fallback strong{font-size:.75rem}#livros .read-card .read-phase{margin-top:12px;padding-top:14px}#livros .read-card{padding:clamp(14px,2.4vw,22px)");
+            apply('buildapp/trilha/assets/trilha-Dt9Sgzgo.js',"(t(`a`,{class:`read-phase`,href:e(n.phase)},C(n.phase)+` / `+n.name))}return f.append(d),t(`article`,{class:`read-card`},t(`img`,{src:`/livros/`+n.slug+`.jpg`,alt:``,loading:`lazy`,decoding:`async`}),f)","(t(`a`,{class:`read-phase`,href:e(n.phase)},C(n.phase)+` / `+n.name))}f.append(d);let coverEl=t(`img`,{alt:``,loading:`lazy`,decoding:`async`}),cardNode=t(`article`,{class:`read-card`},coverEl,f);return coverEl.addEventListener(`error`,()=>{let fallbackNode=t(`div`,{class:`read-cover-fallback`,\"aria-hidden\":`true`},t(`small`,{},`KAIKYSEC / LIVROS`),t(`strong`,{},n.title),t(`span`,{},n.author));coverEl.replaceWith(fallbackNode)},{once:!0}),coverEl.src=`/livros/`+n.slug+`.jpg`,cardNode");
+            const distroDir='build-support/windows-distros';
+            const distroAssets=require('node:fs').readdirSync(distroDir).filter(p=>/^assets-\d+\.json$/.test(p)).flatMap(p=>JSON.parse(readFileSync(distroDir+'/'+p,'utf8')));
+            assert.equal(distroAssets.length,40,'Expected all 40 verified logo assets');
+            mkdirSync('buildapp/trilha/distros',{recursive:true});
+            for(const [name,sha,encoded] of distroAssets){
+              assert.match(name,/^[a-z0-9-]+\.(?:png|svg|ico)$/);
+              const bytes=Buffer.from(encoded,'base64');
+              const gitHash=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
+              assert.equal(gitHash,sha,name);
+              writeFileSync('buildapp/trilha/distros/'+name,bytes);
+            }
+            const mainFile='buildapp/main.cjs';
+            const nativeMain=readFileSync(mainFile,'utf8');
+            const svgMime=/(["'])\.svg\1\s*:\s*(["'])image\/svg\+xml\2/;
+            assert.match(nativeMain,svgMime);
+            assert.doesNotMatch(nativeMain,/(["'])\.ico\1\s*:/);
+            writeFileSync(mainFile,nativeMain.replace(svgMime,match=>match+", '.ico': 'image/vnd.microsoft.icon'"));
+            const renderer='buildapp/trilha/assets/trilha-Dt9Sgzgo.js';
+            let source=readFileSync(renderer,'utf8');
+            const replacements={"Pop!_OS":"pop-os.svg","MX Linux":"mx-linux.svg","Lubuntu":"lubuntu.svg","Whonix":"whonix.svg"};
+            for(const [name,file] of Object.entries(replacements)){
+              const marker='"name":'+JSON.stringify(name);
+              assert.equal(source.split(marker).length,2,'exactly one distro entry '+name);
+              const start=source.indexOf(marker);
+              const end=source.indexOf('}',start);
+              assert.ok(end>start);
+              const block=source.slice(start,end);
+              assert.equal(block.split('"icon":null').length,2,'expected older missing logo: '+name);
+              source=source.slice(0,start)+block.replace('"icon":null',()=>'"icon":"/distros/'+file+'"')+source.slice(end);
+            }
+            writeFileSync(renderer,source);
+            writeFileSync('buildapp/expected-distros.json',JSON.stringify(distroAssets.map(x=>x[0])));
+            console.log('Bundled 40 distro logos with exact Git blob checksums; added native ICO MIME type');
+            writeFileSync('buildapp/expected-covers.json',JSON.stringify(Object.keys(covers)));
+            console.log('52 image files downloaded from official site; exact pinned hashes verified');
+          }
+          main().catch(e=>{console.error(e);process.exit(1);});
+          '@ | Set-Content patch.cjs -Encoding utf8NoBOM
+          node patch.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Could not prepare checksum-pinned cover assets and targeted CSS' }
+      - name: Build x64 installer without signing
+        shell: pwsh
+        working-directory: buildapp
+        run: |
+          @'
+          {"name":"kaikysec-trilha","version":"1.0.2","private":true,"main":"main.cjs","description":"KaikySec Trilha de Cibersegurança","author":{"name":"Kaiky Yoshio","url":"https://kaikysec.vercel.app/"},"devDependencies":{"electron":"45.8.0","electron-builder":"26.18.0"},"build":{"appId":"br.com.nullspecterk.kaikysectrilha","productName":"KaikySec Trilha","executableName":"kaikysec-trilha","directories":{"output":"dist","buildResources":"icons"},"files":["main.cjs","trilha/**/*","icons/*","package.json"],"compression":"normal","win":{"target":["nsis"],"icon":"icons/icon.ico","artifactName":"KaikySec-Trilha-1.0.2-Windows-x64.exe"},"nsis":{"oneClick":false,"perMachine":false,"allowElevation":false,"allowToChangeInstallationDirectory":false,"installerIcon":"icons/icon.ico","uninstallerIcon":"icons/icon.ico","createDesktopShortcut":true,"createStartMenuShortcut":true,"shortcutName":"KaikySec Trilha"}}}
+          '@ | Set-Content package.json -Encoding utf8NoBOM
+          if (!(Test-Path icons/icon.ico)) { throw 'Original app icon absent' }
+          npm install --ignore-scripts --no-fund --no-audit
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency install failed' }
+          ./node_modules/.bin/electron-builder.cmd --win nsis --x64 --publish never
+          if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
+      - name: Install and test Windows offline, progress and reflections
+        shell: pwsh
+        working-directory: buildapp
+        run: |
+          $file = Get-Item dist/KaikySec-Trilha-1.0.2-Windows-x64.exe
+          if ($file.Length -lt 40000000) { throw 'Incomplete installer' }
+          if ((Get-AuthenticodeSignature $file.FullName).Status -ne 'NotSigned') { throw 'Unexpected signing status' }
+          $previous = Join-Path $PWD 'previous-preview.exe'
+          curl.exe --fail --location --silent --show-error 'https://github.com/NullSpecterK/kaikysec-desktop/releases/download/windows-v1.0.1-preview.1/KaikySec-Trilha-1.0.1-Windows-x64.exe' -o $previous
+          if ($LASTEXITCODE -ne 0) { throw 'Previous installer download failed' }
+          if ((Get-FileHash $previous -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7470eba263dad4b0fc90797e16ad9d17354cf18b17ff38378b6f892f2b794718') { throw 'Previous installer checksum mismatch' }
+          $old = Start-Process $previous -ArgumentList '/S' -Wait -PassThru
+          if ($old.ExitCode -ne 0) { throw 'Could not install 1.0.1 test baseline' }
+          $oldApp = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'kaikysec-trilha.exe' | Select-Object -First 1
+          if (!$oldApp) { throw 'Previous executable missing' }
+          @'
+          const assert=require('node:assert/strict');
+          const wait=ms=>new Promise(r=>setTimeout(r,ms));
+          (async()=>{
+            let page;
+            for(let i=0;i<40&&!page;i++){try{page=(await(await fetch('http://127.0.0.1:9327/json/list')).json()).find(p=>p.url.startsWith('kaikysec://app/'));}catch{}if(!page)await wait(500);}
+            assert.ok(page,'Old version starts');
+            const ws=new WebSocket(page.webSocketDebuggerUrl);
+            await new Promise((res,rej)=>{ws.onopen=res;ws.onerror=rej});
+            const pending=new Map(); let id=0;
+            ws.onmessage=e=>{const m=JSON.parse(e.data);if(pending.has(m.id)){pending.get(m.id)(m);pending.delete(m.id);}};
+            function call(method,params={}){const k=++id;return new Promise(r=>{pending.set(k,r);ws.send(JSON.stringify({id:k,method,params}));});}
+            await call('Network.enable');await call('Network.setBlockedURLs',{urls:['http://*','https://*']});
+            const expression='(()=>{const c=document.querySelector(".challenge-card");if(!c)return false;c.querySelector("details").open=true;const done=c.querySelector("input[type=checkbox]");if(!done.checked)done.click();const note=c.querySelector("textarea");note.value="Verificação offline da Trilha";note.dispatchEvent(new Event("input",{bubbles:true}));note.dispatchEvent(new Event("change",{bubbles:true}));note.blur();return done.checked;})()';
+            let done;for(let i=0;i<25&&!done;i++){const v=await call('Runtime.evaluate',{expression,returnByValue:true});done=v.result?.result?.value; if(!done)await wait(250);}
+            assert.equal(done,true);await wait(1400);
+            await call('Page.reload');await wait(1000);
+            const persisted=await call('Runtime.evaluate',{expression:'Boolean(document.querySelector(".challenge-card input[type=checkbox]")?.checked) && Array.from(document.querySelectorAll(".challenge-card textarea")).some(t=>t.value==="Verificação offline da Trilha")',returnByValue:true});
+            assert.equal(persisted.result?.result?.value,true,'Old version persisted fixture before upgrade');
+            ws.close();
+          })().catch(e=>{console.error(e);process.exit(1)});
+          setTimeout(()=>process.exit(1),45000).unref();
+          '@ | Set-Content seed-old.cjs -Encoding utf8NoBOM
+          $p = Start-Process $oldApp.FullName -ArgumentList '--remote-debugging-port=9327','--remote-allow-origins=http://127.0.0.1:9327','--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE localhost"' -PassThru
+          try {
+            node --experimental-websocket seed-old.cjs
+            if ($LASTEXITCODE -ne 0) { throw 'Could not seed 1.0.1 with test progress and reflection' }
+          } finally {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+          }
+          $setup = Start-Process $file.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw 'Silent install failed' }
+          $app = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'kaikysec-trilha.exe' | Select-Object -First 1
+          if (!$app -or $app.VersionInfo.ProductName -ne 'KaikySec Trilha') { throw 'Installed app name or executable mismatch' }
+          Add-Type -AssemblyName System.Drawing
+          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($app.FullName).ToBitmap()
+          $red = 0; $dark = 0
+          for ($x=0; $x -lt $icon.Width; $x++) { for ($y=0; $y -lt $icon.Height; $y++) {
+            $p = $icon.GetPixel($x,$y)
+            if ($p.A -gt 100 -and $p.R -gt 165 -and $p.G -lt 130 -and $p.B -lt 145) { $red++ }
+            if ($p.A -gt 100 -and $p.R -lt 70 -and $p.G -lt 70 -and $p.B -lt 70) { $dark++ }
+          }}
+          if ($red -lt 3 -or $dark -lt 3) { throw 'KaikySec icon colors absent' }
+          @'
+          const assert = require('node:assert/strict');
+          const wait = ms => new Promise(r => setTimeout(r,ms));
+          async function main() {
+            let page;
+            for (let i=0; i<40 && !page; i++) {
+              try { page = (await (await fetch('http://127.0.0.1:9327/json/list')).json()).find(p=>p.url.startsWith('kaikysec://app/')); } catch {}
+              if (!page) await wait(500);
+            }
+            assert.ok(page,'Installed native app opened its own page');
+            const ws = new WebSocket(page.webSocketDebuggerUrl);
+            await new Promise((r,j)=>{ ws.onopen=r; ws.onerror=j; });
+            let n=0; const pending=new Map();
+            ws.onmessage=e=>{const m=JSON.parse(e.data);if(pending.has(m.id)){pending.get(m.id)(m);pending.delete(m.id);}};
+            async function call(method,params={}) {
+              const id=++n;
+              const out=await new Promise(resolve=>{pending.set(id,resolve);ws.send(JSON.stringify({id,method,params}));});
+              assert.ok(!out.error,JSON.stringify(out.error)); return out.result;
+            }
+            async function js(expression) {
+              const x=await call('Runtime.evaluate',{expression,returnByValue:true}); assert.ok(!x.exceptionDetails,JSON.stringify(x.exceptionDetails)); return x.result.value;
+            }
+            await call('Network.enable');
+            await call('Network.setBlockedURLs',{urls:['http://*','https://*']});
+            await call('Page.reload');
+            let count;
+            for(let i=0;i<30 && count!==56;i++){await wait(350);count=await js('document.querySelectorAll(".challenge-card").length');}
+            assert.equal(count,56);
+            assert.equal(await js('document.title'),'KaikySec Trilha');
+            assert.equal(await js('Boolean(document.getElementById("comece-aqui"))'),true);
+            const expected = require('./expected-covers.json');
+            const decoded = await call('Runtime.evaluate',{expression:'Promise.all('+JSON.stringify(expected)+'.map(file=>new Promise(resolve=>{const img=new Image();img.onload=()=>resolve(img.naturalWidth>0);img.onerror=()=>resolve(false);img.src="/livros/"+file})))',returnByValue:true,awaitPromise:true});
+            assert.equal(decoded.result.value.filter(Boolean).length,52,'All 52 packaged covers decode with networking blocked');
+            const distroFiles=require('./expected-distros.json');
+            async function evaluateAsync(expression) {
+              const result=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
+              assert.ok(!result.exceptionDetails,JSON.stringify(result.exceptionDetails));return result.result.value;
+            }
+            const logos=await evaluateAsync('Promise.all('+JSON.stringify(distroFiles)+'.map(file=>new Promise(resolve=>{const img=new Image();img.onload=()=>resolve([file,img.naturalWidth]);img.onerror=()=>resolve([file,0]);img.src="/distros/"+file})))');
+            assert.equal(logos.length,40);
+            assert.deepEqual(logos.filter(([,width])=>width<=0),[],'Every packaged logo must decode offline');
+            const uiLogos=await evaluateAsync("(async()=>{document.querySelector('#linux .linux-filters [data-category=\"Todas\"]').click();const cards=Array.from(document.querySelectorAll(\"#linux .linux-grid > button\"));return await Promise.all(cards.map(async card=>{const img=card.querySelector(\".distro-mark img\");if(!img)return [card.getAttribute(\"aria-label\"),0];img.loading=\"eager\";await img.decode().catch(()=>{});return [card.getAttribute(\"aria-label\"),img.naturalWidth]}))})()");
+            assert.equal(uiLogos.length,40);
+            assert.deepEqual(uiLogos.filter(([,width])=>width<=0),[],'40 card logos displayed offline');
+            console.log('Windows offline: 40/40 packaged logos and 40/40 actual Linux cards decoded');
+            const rendered = await call('Runtime.evaluate',{expression:'(async()=>{const cards=Array.from(document.querySelectorAll("#livros .read-card img"));cards.forEach(i=>i.loading="eager");await Promise.all(cards.map(i=>i.decode().catch(()=>{})));const link=document.querySelector("#livros .read-card .read-phase"),card=document.querySelector("#livros .read-card");const style=getComputedStyle(link);return {count:cards.filter(i=>i.naturalWidth>0).length,pad:parseFloat(style.paddingTop),margin:parseFloat(style.marginTop),cardPad:parseFloat(getComputedStyle(card).paddingTop)}})()',returnByValue:true,awaitPromise:true});
+            console.log('Live cover and margin metrics:', JSON.stringify(rendered.result.value));
+            assert.ok(rendered.result.value.count>0 && rendered.result.value.pad>=14 && rendered.result.value.margin>=12 && rendered.result.value.cardPad>=14,'Rendered cards, with breathing room at divider');
+            assert.equal(await js('(()=>{const i=document.querySelector("#livros .read-card img");i.dispatchEvent(new Event("error"));return !!document.querySelector("#livros .read-cover-fallback")})()'),true,'Intentional missing-cover fallback');
+            console.log('52 offline JPEG cover destinations decoded, visible cards, adjusted divider spacing, fallback');
+            assert.equal(await js('document.querySelector(".challenge-card input[type=checkbox]").checked'),true,'Existing 1.0.1 progress survives in-place upgrade');
+            assert.equal(await js('Array.from(document.querySelectorAll(".challenge-card textarea")).some(t=>t.value==="Verificação offline da Trilha")'),true,'Existing 1.0.1 reflection survives in-place upgrade');
+            const fill='(()=>{const c=document.querySelector(".challenge-card"); c.querySelector("details").open=true; const done=c.querySelector("input[type=checkbox]");done.click();const note=c.querySelector("textarea");note.value="Verificação offline da Trilha";note.dispatchEvent(new Event("input",{bubbles:true}));note.dispatchEvent(new Event("change",{bubbles:true}));note.blur();return done.checked;})()';
+            await js(fill.replace('done.click();','if(!done.checked)done.click();')); await wait(900);
+            await call('Page.reload');await wait(1000);
+            assert.equal(await js('document.querySelector(".challenge-card input[type=checkbox]").checked'),true);
+            assert.equal(await js('Array.from(document.querySelectorAll(".challenge-card textarea")).some(t=>t.value==="Verificação offline da Trilha")'),true);
+            ws.close(); console.log('Windows app: native startup, name, 56 challenges offline, progress and reflection persisted');
+          }
+          setTimeout(()=>{console.error('Test deadline');process.exit(1);},45000).unref();
+          main().catch(e=>{console.error(e);process.exit(1);});
+          '@ | Set-Content smoke.cjs -Encoding utf8NoBOM
+          $process = Start-Process $app.FullName -ArgumentList '--remote-debugging-port=9327','--remote-allow-origins=http://127.0.0.1:9327','--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE localhost"' -PassThru
+          try {
+            node --experimental-websocket smoke.cjs
+            if ($LASTEXITCODE -ne 0) { throw 'Native renderer smoke test failed' }
+          } finally { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+          $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($file.Name)" | Set-Content dist/SHA256SUMS-windows.txt -Encoding utf8NoBOM
+          "Installer $($file.Length) bytes, SHA-256 $hash"
+      - name: Store verified installer for release review
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kaikysec-windows-offline-distros-verified
+          path: |
+            buildapp/dist/KaikySec-Trilha-1.0.2-Windows-x64.exe
+            buildapp/dist/SHA256SUMS-windows.txt
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error

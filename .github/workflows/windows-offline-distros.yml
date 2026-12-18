@@ -1,4 +1,4 @@
-name: KaikySec Windows offline distro logos preview
+name: KaikySec Windows welcome and reading spacing preview
 on:
   workflow_dispatch:
   push:
@@ -6,6 +6,7 @@ on:
     paths: ['.github/workflows/windows-offline-distros.yml']
 permissions:
   contents: read
+  actions: read
 jobs:
   build:
     runs-on: windows-2025
@@ -99,6 +100,8 @@ jobs:
             writeFileSync(renderer,source);
             writeFileSync('buildapp/expected-distros.json',JSON.stringify(distroAssets.map(x=>x[0])));
             console.log('Bundled 40 distro logos with exact Git blob checksums; added native ICO MIME type');
+            apply('buildapp/trilha/trilha.html', '</style>', "\n/* Desktop app: inset text in the affected panels, not every nested control. */\n:root{--desktop-reading-inset:24px}\n.desktop-welcome{margin:12px 0 16px;padding:16px var(--desktop-reading-inset);max-width:65ch;border:1px solid var(--ln);border-inline-start:3px solid var(--am);border-radius:8px;background:var(--bg2);color:var(--tx);overflow-wrap:anywhere}\n.desktop-welcome strong{display:block;font-size:16px;line-height:1.4}\n.desktop-welcome p{margin:6px 0 0;line-height:1.55;color:var(--mu)}\n#comece-aqui .start-fact,.phase-info>div,.area-card,.study-note-card,#livros .read-card{padding:var(--desktop-reading-inset)}\n.week-card,.task-body{padding-inline:var(--desktop-reading-inset)}\n.challenge-header{padding-inline-end:var(--desktop-reading-inset)}\n@media(max-width:760px){:root{--desktop-reading-inset:16px}}\n</style>");
+            apply('buildapp/trilha/trilha.html', 'id="start-title">Comece aqui</h2>', "id=\"start-title\">Comece aqui</h2><aside class=\"desktop-welcome\" aria-labelledby=\"desktop-welcome-title\"><strong id=\"desktop-welcome-title\">Boas-vindas à KaikySec Trilha</strong><p>Se já começou, continue de onde parou. Seu progresso fica neste aplicativo.</p></aside>");
             writeFileSync('buildapp/expected-covers.json',JSON.stringify(Object.keys(covers)));
             console.log('52 image files downloaded from official site; exact pinned hashes verified');
           }
@@ -111,26 +114,33 @@ jobs:
         working-directory: buildapp
         run: |
           @'
-          {"name":"kaikysec-trilha","version":"1.0.2","private":true,"main":"main.cjs","description":"KaikySec Trilha de Cibersegurança","author":{"name":"Kaiky Yoshio","url":"https://kaikysec.vercel.app/"},"devDependencies":{"electron":"45.8.0","electron-builder":"26.18.0"},"build":{"appId":"br.com.nullspecterk.kaikysectrilha","productName":"KaikySec Trilha","executableName":"kaikysec-trilha","directories":{"output":"dist","buildResources":"icons"},"files":["main.cjs","trilha/**/*","icons/*","package.json"],"compression":"normal","win":{"target":["nsis"],"icon":"icons/icon.ico","artifactName":"KaikySec-Trilha-1.0.2-Windows-x64.exe"},"nsis":{"oneClick":false,"perMachine":false,"allowElevation":false,"allowToChangeInstallationDirectory":false,"installerIcon":"icons/icon.ico","uninstallerIcon":"icons/icon.ico","createDesktopShortcut":true,"createStartMenuShortcut":true,"shortcutName":"KaikySec Trilha"}}}
+          {"name":"kaikysec-trilha","version":"1.0.3","private":true,"main":"main.cjs","description":"KaikySec Trilha de Cibersegurança","author":{"name":"Kaiky Yoshio","url":"https://kaikysec.vercel.app/"},"devDependencies":{"electron":"45.8.0","electron-builder":"26.18.0"},"build":{"appId":"br.com.nullspecterk.kaikysectrilha","productName":"KaikySec Trilha","executableName":"kaikysec-trilha","directories":{"output":"dist","buildResources":"icons"},"files":["main.cjs","trilha/**/*","icons/*","package.json"],"compression":"normal","win":{"target":["nsis"],"icon":"icons/icon.ico","artifactName":"KaikySec-Trilha-1.0.3-Windows-x64.exe"},"nsis":{"oneClick":false,"perMachine":false,"allowElevation":false,"allowToChangeInstallationDirectory":false,"installerIcon":"icons/icon.ico","uninstallerIcon":"icons/icon.ico","createDesktopShortcut":true,"createStartMenuShortcut":true,"shortcutName":"KaikySec Trilha"}}}
           '@ | Set-Content package.json -Encoding utf8NoBOM
           if (!(Test-Path icons/icon.ico)) { throw 'Original app icon absent' }
           npm install --ignore-scripts --no-fund --no-audit
           if ($LASTEXITCODE -ne 0) { throw 'Dependency install failed' }
           ./node_modules/.bin/electron-builder.cmd --win nsis --x64 --publish never
           if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
+      - name: Retrieve verified 1.0.2 baseline for the upgrade test
+        shell: pwsh
+        working-directory: buildapp
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 50396504593 --repo NullSpecterK/kaikysec-desktop --name kaikysec-windows-offline-distros-verified --dir previous-baseline
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download verified 1.0.2 build artifact' }
       - name: Install and test Windows offline, progress and reflections
         shell: pwsh
         working-directory: buildapp
         run: |
-          $file = Get-Item dist/KaikySec-Trilha-1.0.2-Windows-x64.exe
+          $file = Get-Item dist/KaikySec-Trilha-1.0.3-Windows-x64.exe
           if ($file.Length -lt 40000000) { throw 'Incomplete installer' }
           if ((Get-AuthenticodeSignature $file.FullName).Status -ne 'NotSigned') { throw 'Unexpected signing status' }
-          $previous = Join-Path $PWD 'previous-preview.exe'
-          curl.exe --fail --location --silent --show-error 'https://github.com/NullSpecterK/kaikysec-desktop/releases/download/windows-v1.0.1-preview.1/KaikySec-Trilha-1.0.1-Windows-x64.exe' -o $previous
-          if ($LASTEXITCODE -ne 0) { throw 'Previous installer download failed' }
-          if ((Get-FileHash $previous -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7470eba263dad4b0fc90797e16ad9d17354cf18b17ff38378b6f892f2b794718') { throw 'Previous installer checksum mismatch' }
+          $previous = Join-Path $PWD 'previous-baseline/KaikySec-Trilha-1.0.2-Windows-x64.exe'
+          if (!(Test-Path $previous)) { throw 'Verified previous installer missing' }
+          if ((Get-FileHash $previous -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'ed785784007b4ad2c6b5892d0db05cb5007c824fea4f2a6141a9e51de2e14de6') { throw 'Previous installer checksum mismatch' }
           $old = Start-Process $previous -ArgumentList '/S' -Wait -PassThru
-          if ($old.ExitCode -ne 0) { throw 'Could not install 1.0.1 test baseline' }
+          if ($old.ExitCode -ne 0) { throw 'Could not install 1.0.2 test baseline' }
           $oldApp = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'kaikysec-trilha.exe' | Select-Object -First 1
           if (!$oldApp) { throw 'Previous executable missing' }
           @'
@@ -170,8 +180,8 @@ jobs:
             $p = Start-Process $oldApp.FullName -ArgumentList '--remote-debugging-port=9327','--remote-allow-origins=http://127.0.0.1:9327','--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE localhost"' -PassThru
             try {
               node --experimental-websocket seed-old.cjs $mode
-              if ($LASTEXITCODE -ne 0) { throw "Could not verify baseline 1.0.1 data: $mode" }
-              if (!$p.WaitForExit(15000)) { throw "Baseline 1.0.1 did not exit normally: $mode" }
+              if ($LASTEXITCODE -ne 0) { throw "Could not verify baseline 1.0.2 data: $mode" }
+              if (!$p.WaitForExit(15000)) { throw "Baseline 1.0.2 did not exit normally: $mode" }
             } finally {
               if (!$p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
               Start-Sleep -Seconds 2
@@ -234,14 +244,25 @@ jobs:
             const uiLogos=await evaluateAsync("(async()=>{document.querySelector('#linux .linux-filters [data-category=\"Todas\"]').click();const cards=Array.from(document.querySelectorAll(\"#linux .linux-grid > button\"));return await Promise.all(cards.map(async card=>{const img=card.querySelector(\".distro-mark img\");if(!img)return [card.getAttribute(\"aria-label\"),0];img.loading=\"eager\";await img.decode().catch(()=>{});return [card.getAttribute(\"aria-label\"),img.naturalWidth]}))})()");
             assert.equal(uiLogos.length,40);
             assert.deepEqual(uiLogos.filter(([,width])=>width<=0),[],'40 card logos displayed offline');
+            const layoutExpr="(()=>{const w=document.querySelector(\"#desktop-welcome-title\"),panel=w?.parentElement;const get=s=>parseFloat(getComputedStyle(document.querySelector(s)).paddingInlineStart);if(!w||!panel)return null;return {label:w.textContent.trim(),shown:w.getBoundingClientRect().width>0,dialog:document.querySelector(\"#welcome\").open,tour:!!document.querySelector(\"#comece-aqui [data-open-tour]\"),panel:get(\".desktop-welcome\"),start:get(\"#comece-aqui .start-fact\"),book:get(\"#livros .read-card\"),visibleWidth:panel.getBoundingClientRect().right<=innerWidth+1};})()";
+            async function checkLayout(width,pad) {
+              await call('Emulation.setDeviceMetricsOverride',{width,height:850,mobile:false,deviceScaleFactor:1});
+              await wait(350);
+              const ui=await js(layoutExpr);
+              assert.deepEqual(ui,{label:'Boas-vindas à KaikySec Trilha',shown:true,dialog:false,tour:true,panel:pad,start:pad,book:pad,visibleWidth:true});
+            }
+            await checkLayout(1180,24);
+            await checkLayout(390,16);
+            await call('Emulation.clearDeviceMetricsOverride');
+            console.log('Inline welcome on established profile, no forced tour, 24px/16px reading insets verified');
             console.log('Windows offline: 40/40 packaged logos and 40/40 actual Linux cards decoded');
             const rendered = await call('Runtime.evaluate',{expression:'(async()=>{const cards=Array.from(document.querySelectorAll("#livros .read-card img"));cards.forEach(i=>i.loading="eager");await Promise.all(cards.map(i=>i.decode().catch(()=>{})));const link=document.querySelector("#livros .read-card .read-phase"),card=document.querySelector("#livros .read-card");const style=getComputedStyle(link);return {count:cards.filter(i=>i.naturalWidth>0).length,pad:parseFloat(style.paddingTop),margin:parseFloat(style.marginTop),cardPad:parseFloat(getComputedStyle(card).paddingTop)}})()',returnByValue:true,awaitPromise:true});
             console.log('Live cover and margin metrics:', JSON.stringify(rendered.result.value));
             assert.ok(rendered.result.value.count>0 && rendered.result.value.pad>=14 && rendered.result.value.margin>=12 && rendered.result.value.cardPad>=14,'Rendered cards, with breathing room at divider');
             assert.equal(await js('(()=>{const i=document.querySelector("#livros .read-card img");i.dispatchEvent(new Event("error"));return !!document.querySelector("#livros .read-cover-fallback")})()'),true,'Intentional missing-cover fallback');
             console.log('52 offline JPEG cover destinations decoded, visible cards, adjusted divider spacing, fallback');
-            assert.equal(await js('document.querySelector(".challenge-card input[type=checkbox]").checked'),true,'Existing 1.0.1 progress survives in-place upgrade');
-            assert.equal(await js('Array.from(document.querySelectorAll(".challenge-card textarea")).some(t=>t.value==="Verificação offline da Trilha")'),true,'Existing 1.0.1 reflection survives in-place upgrade');
+            assert.equal(await js('document.querySelector(".challenge-card input[type=checkbox]").checked'),true,'Existing 1.0.2 progress survives in-place upgrade');
+            assert.equal(await js('Array.from(document.querySelectorAll(".challenge-card textarea")).some(t=>t.value==="Verificação offline da Trilha")'),true,'Existing 1.0.2 reflection survives in-place upgrade');
             const fill='(()=>{const c=document.querySelector(".challenge-card"); c.querySelector("details").open=true; const done=c.querySelector("input[type=checkbox]");done.click();const note=c.querySelector("textarea");note.value="Verificação offline da Trilha";note.dispatchEvent(new Event("input",{bubbles:true}));note.dispatchEvent(new Event("change",{bubbles:true}));note.blur();return done.checked;})()';
             await js(fill.replace('done.click();','if(!done.checked)done.click();')); await wait(900);
             await call('Page.reload');await wait(1000);
@@ -263,9 +284,9 @@ jobs:
       - name: Store verified installer for release review
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: kaikysec-windows-offline-distros-verified
+          name: kaikysec-windows-welcome-spacing-verified
           path: |
-            buildapp/dist/KaikySec-Trilha-1.0.2-Windows-x64.exe
+            buildapp/dist/KaikySec-Trilha-1.0.3-Windows-x64.exe
             buildapp/dist/SHA256SUMS-windows.txt
           compression-level: 0
           retention-days: 3

@@ -1,0 +1,300 @@
+name: KaikySec Windows approved Trilha visual preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [build/windows-approved-visual-preview]
+    paths: ['.github/workflows/windows-approved-visual.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Extract the checksum-pinned public Linux renderer
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/NullSpecterK/kaikysec-desktop/releases/download/v1.0.0-preview.1/KaikySec-Trilha-1.0.0-Linux-amd64.deb'
+          curl.exe --fail --location --silent --show-error $url -o public.deb
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download public release' }
+          if ((Get-FileHash public.deb -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9e814ab45f2be14f74eb42e2ff456549c4c38e64e883f40fa226a3b905059d09') { throw 'Unexpected input checksum' }
+          7z x public.deb -y '-ostage'
+          if ($LASTEXITCODE -ne 0) { throw 'DEB extraction failed' }
+          $data = Get-ChildItem stage -Filter 'data.tar.*' | Select-Object -First 1
+          if (!$data) { throw 'Data archive unavailable' }
+          7z x $data.FullName -y '-ostage'
+          if ($LASTEXITCODE -ne 0) { throw 'Tar decompression failed' }
+          7z x stage/data.tar -y '-ostage' '*app.asar' -r
+          if ($LASTEXITCODE -ne 0) { throw 'Tar extraction failed' }
+          $asar = Get-ChildItem stage -Recurse -Filter app.asar | Select-Object -First 1
+          if (!$asar) { throw 'Public renderer file unavailable' }
+          npm install --no-save --ignore-scripts --no-fund --no-audit @electron/asar@3.4.1
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install pinned extractor' }
+          node -e 'require("@electron/asar").extractAll(process.argv[1],"buildapp")' $asar.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'ASAR extraction failed' }
+          @'
+          const {readFileSync,writeFileSync,mkdirSync,rmSync}=require('node:fs');
+          const {resolve,dirname}=require('node:path');
+          const {createHash}=require('node:crypto');
+          const assert=require('node:assert/strict');
+          const origin='https://kaikysec-gfmw3it1e-trilha-ciberseguranca.vercel.app/';
+          const entries=Object.entries(JSON.parse(readFileSync('build-support/approved-trilha-manifest.json','utf8')).files);
+          async function main() {
+            assert.ok(entries.some(([p])=>p==='trilha.html'),'approved HTML missing');
+            assert.equal(entries.filter(([p])=>/^(livros)\/[^/]+\.jpg$/.test(p)).length,52);
+            assert.equal(entries.filter(([p])=>/^(distros)\/[^/]+\.(?:png|svg|ico)$/.test(p)).length,40);
+            // Fetch only authenticated-by-checksum bytes from the immutable approved hostname.
+            const stage='approved-renderer';
+            mkdirSync(stage,{recursive:true});
+            for (let i=0;i<entries.length;i+=8) {
+              await Promise.all(entries.slice(i,i+8).map(async ([p,sha])=>{
+                assert.match(p,/^[A-Za-z0-9_/-][A-Za-z0-9_./-]*$/);
+                assert.ok(!p.startsWith('/')&&!p.split('/').some(part=>part==='..'||part==='.'||part===''));
+                assert.match(sha,/^[a-f0-9]{64}$/);
+                const target=resolve(stage,p);
+                mkdirSync(dirname(target),{recursive:true});
+                for(let attempt=0;;attempt++) {
+                  try{
+                    const resp=await fetch(new URL(p,origin),{redirect:'error',signal:AbortSignal.timeout(25000)});
+                    assert.equal(resp.status,200,p);
+                    const bytes=Buffer.from(await resp.arrayBuffer());
+                    assert.equal(createHash('sha256').update(bytes).digest('hex'),sha,p);
+                    writeFileSync(target,bytes);
+                    break;
+                  }catch(e){if(attempt>=2)throw e;}
+                }
+              }));
+            }
+            rmSync('buildapp/trilha',{recursive:true,force:true});
+            require('node:fs').renameSync(stage,'buildapp/trilha');
+            const htmlPath='buildapp/trilha/trilha.html';
+            const html=readFileSync(htmlPath,'utf8');
+            const toolbar='<script async data-explicit-opt-in="true" data-deployment-id="dpl_mQoCGwqLQAxNeUVVpZ4WMb77bpc1" src="https://vercel.live/_next-live/feedback/feedback.js"></script>';
+            assert.equal(html.split(toolbar).length,2,'exact preview toolbar snippet needed');
+            const cleanHtml=html.replace(toolbar,'');
+            assert.equal(createHash('sha256').update(cleanHtml).digest('hex'),'706bc79e91938728b01195af55e066e4502f9c02c610d8cb3749a6f98ce5ae2f','native HTML must match official published HTML after removing the preview toolbar');
+            writeFileSync(htmlPath,cleanHtml);
+            const existingMain=readFileSync('buildapp/main.cjs','utf8').trimEnd();
+            assert.equal(existingMain,"const {app, BrowserWindow, protocol, shell, session, Menu} = require('electron');\nconst {join, resolve, sep, extname} = require('node:path');\nconst {readFile} = require('node:fs/promises');\nconst {fileURLToPath} = require('node:url');\n\nconst ROOT = resolve(__dirname, 'trilha');\nconst HOME = 'kaikysec://app/trilha.html#comece-aqui';\nconst WEB = 'https://kaikysec.vercel.app/trilha.html#comece-aqui';\nconst RELEASE = 'https://github.com/NullSpecterK/kaikysec-desktop/releases/latest';\nconst KEY = 'br.com.nullspecterk.kaikysectrilha';\nconst CSP = \"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; script-src-attr 'none'\";\nconst TYPES = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.jpg':'image/jpeg','.webmanifest':'application/manifest+json'};\nprotocol.registerSchemesAsPrivileged([{scheme:'kaikysec',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true,stream:true}}]);\nif (process.platform === 'win32') app.setAppUserModelId(KEY);\n\nfunction external(value) {\n  try {\n    const u = new URL(value);\n    if (u.protocol === 'https:' && !u.username && !u.password) void shell.openExternal(u.href);\n  } catch {}\n}\nfunction local(u) {\n  try { const x = new URL(u); return x.protocol === 'kaikysec:' && x.hostname === 'app' && !x.username && !x.password && !x.port; }\n  catch { return false; }\n}\nhandleSingleton();\nfunction handleSingleton() {\n  if (!app.requestSingleInstanceLock()) return app.quit();\n  app.on('second-instance', () => { const win=BrowserWindow.getAllWindows()[0]; if (win?.isMinimized()) win.restore(); win?.focus(); });\n  app.on('window-all-closed',()=>app.quit());\n  app.whenReady().then(launch);\n}\nasync function launch() {\n  session.defaultSession.setPermissionRequestHandler((_web,_permission,answer)=>answer(false));\n  session.defaultSession.setPermissionCheckHandler(()=>false);\n  protocol.handle('kaikysec',async (request)=>{\n    if (!local(request.url) || request.method !== 'GET') return new Response(null,{status:403});\n    const u = new URL(request.url);\n    try {\n      const name = decodeURIComponent(u.pathname);\n      if (name.includes('\\\\') || name.includes('\\0')) return new Response(null,{status:400});\n      const path = resolve(ROOT,'.'+name);\n      const mime = TYPES[extname(path)];\n      if (!path.startsWith(ROOT+sep) || !mime) return new Response(null,{status:404});\n      return new Response(await readFile(path),{headers:{'Content-Type':mime,'Content-Security-Policy':CSP,'X-Content-Type-Options':'nosniff'}});\n    } catch { return new Response(null,{status:404}); }\n  });\n  Menu.setApplicationMenu(Menu.buildFromTemplate([\n    {label:'Trilha',submenu:[{label:'Comece aqui',click:()=>void BrowserWindow.getFocusedWindow()?.loadURL(HOME)},\n      {label:'Abrir versão web',click:()=>external(WEB)},{label:'Ver novas versões',click:()=>external(RELEASE)},{type:'separator'},{role:'quit',label:'Sair'}]},\n    {label:'Visualização',submenu:[{role:'resetZoom',label:'Zoom padrão'},{role:'zoomIn',label:'Aumentar zoom'},{role:'zoomOut',label:'Diminuir zoom'},{role:'togglefullscreen',label:'Tela cheia'}]},\n  ]));\n  const win=new BrowserWindow({\n    title:'KaikySec Trilha',width:1200,height:820,minWidth:360,minHeight:520,backgroundColor:'#0a090c',show:false,\n    icon: join(__dirname,'icons','icon.png'),\n    webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,devTools:!app.isPackaged},\n  });\n  win.webContents.setWindowOpenHandler(({url})=>{external(url);return {action:'deny'};});\n  win.webContents.on('will-navigate',(event,url)=>{if (!local(url)) {event.preventDefault();external(url);}});\n  win.webContents.on('will-attach-webview',event=>event.preventDefault());\n  win.webContents.on('page-title-updated',event=>event.preventDefault());\n  win.once('ready-to-show',()=>win.show());\n  await win.loadURL(HOME);\n}",'only update the expected existing wrapper');
+            writeFileSync('buildapp/main.cjs',"const {app, BrowserWindow, protocol, shell, session, Menu} = require('electron');\nconst {join, resolve, sep, extname} = require('node:path');\nconst {readFile} = require('node:fs/promises');\nconst {fileURLToPath} = require('node:url');\n\nconst ROOT = resolve(__dirname, 'trilha');\nconst HOME = 'kaikysec://app/trilha.html#comece-aqui';\nconst WEB = 'https://kaikysec.vercel.app/trilha.html#comece-aqui';\nconst RELEASE = 'https://github.com/NullSpecterK/kaikysec-desktop/releases';\nconst NOTES_WEB = 'https://kaikysec.vercel.app/trilha.html#study-notes';\nconst KEY = 'br.com.nullspecterk.kaikysectrilha';\nconst CSP = \"default-src 'none'; script-src 'self'; worker-src 'none'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://gddzayseivmeqaeuojfr.supabase.co; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; script-src-attr 'none'\";\nconst TYPES = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.ico':'image/vnd.microsoft.icon','.webp':'image/webp','.txt':'text/plain; charset=utf-8','.svg':'image/svg+xml','.jpg':'image/jpeg','.webmanifest':'application/manifest+json'};\nprotocol.registerSchemesAsPrivileged([{scheme:'kaikysec',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true,stream:true}}]);\nif (process.platform === 'win32') app.setAppUserModelId(KEY);\n\nfunction external(value) {\n  try {\n    const u = new URL(value);\n    if (u.protocol === 'https:' && !u.username && !u.password) void shell.openExternal(u.href);\n  } catch {}\n}\nfunction local(u) {\n  try { const x = new URL(u); return x.protocol === 'kaikysec:' && x.hostname === 'app' && !x.username && !x.password && !x.port; }\n  catch { return false; }\n}\nhandleSingleton();\nfunction handleSingleton() {\n  if (!app.requestSingleInstanceLock()) return app.quit();\n  app.on('second-instance', () => { const win=BrowserWindow.getAllWindows()[0]; if (win?.isMinimized()) win.restore(); win?.focus(); });\n  app.on('window-all-closed',()=>app.quit());\n  app.whenReady().then(launch);\n}\nasync function launch() {\n  session.defaultSession.setPermissionRequestHandler((_web,_permission,answer)=>answer(false));\n  session.defaultSession.setPermissionCheckHandler(()=>false);\n  protocol.handle('kaikysec',async (request)=>{\n    if (!local(request.url) || request.method !== 'GET') return new Response(null,{status:403});\n    const u = new URL(request.url);\n    try {\n      const name = decodeURIComponent(u.pathname);\n      if (name.includes('\\\\') || name.includes('\\0')) return new Response(null,{status:400});\n      const path = resolve(ROOT,'.'+name);\n      const mime = TYPES[extname(path)];\n      if (!path.startsWith(ROOT+sep) || !mime) return new Response(null,{status:404});\n      return new Response(await readFile(path),{headers:{'Content-Type':mime,'Content-Security-Policy':CSP,'X-Content-Type-Options':'nosniff'}});\n    } catch { return new Response(null,{status:404}); }\n  });\n  Menu.setApplicationMenu(Menu.buildFromTemplate([\n    {label:'Trilha',submenu:[{label:'Comece aqui',click:()=>void BrowserWindow.getFocusedWindow()?.loadURL(HOME)},\n      {label:'Abrir versão web',click:()=>external(WEB)},{label:'Anotações no navegador',click:()=>external(NOTES_WEB)},{label:'Ver novas versões',click:()=>external(RELEASE)},{type:'separator'},{role:'quit',label:'Sair'}]},\n    {label:'Visualização',submenu:[{role:'resetZoom',label:'Zoom padrão'},{role:'zoomIn',label:'Aumentar zoom'},{role:'zoomOut',label:'Diminuir zoom'},{role:'togglefullscreen',label:'Tela cheia'}]},\n  ]));\n  const win=new BrowserWindow({\n    title:'KaikySec Trilha',width:1200,height:820,minWidth:360,minHeight:520,backgroundColor:'#0a090c',show:false,\n    icon: join(__dirname,'icons','icon.png'),\n    webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,devTools:!app.isPackaged},\n  });\n  win.webContents.setWindowOpenHandler(({url})=>{external(url);return {action:'deny'};});\n  win.webContents.on('will-navigate',(event,url)=>{if (!local(url)) {event.preventDefault();external(url);}});\n  win.webContents.on('will-attach-webview',event=>event.preventDefault());\n  win.webContents.on('page-title-updated',event=>event.preventDefault());\n  win.once('ready-to-show',()=>win.show());\n  await win.loadURL(HOME);\n}\n");
+            writeFileSync('buildapp/expected-covers.json',JSON.stringify(entries.filter(([p])=>/^livros\/[^/]+\.jpg$/.test(p)).map(([p])=>p.split('/').pop())));
+            writeFileSync('buildapp/expected-distros.json',JSON.stringify(entries.filter(([p])=>/^distros\/[^/]+\.(?:png|svg|ico)$/.test(p)).map(([p])=>p.split('/').pop())));
+            console.log('Downloaded and verified '+entries.length+' files from approved Vercel deploy; renderer unchanged.');
+          }
+          main().catch(e=>{console.error(e);process.exit(1);});
+          '@ | Set-Content prepare-approved.cjs -Encoding utf8NoBOM
+          node prepare-approved.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify the approved renderer and prepare the native preview' }
+      - name: Build x64 installer without signing
+        shell: pwsh
+        working-directory: buildapp
+        run: |
+          @'
+          {"name":"kaikysec-trilha","version":"1.0.4","private":true,"main":"main.cjs","description":"KaikySec Trilha de Cibersegurança","author":{"name":"Kaiky Yoshio","url":"https://kaikysec.vercel.app/"},"devDependencies":{"electron":"45.8.2","electron-builder":"26.18.0"},"build":{"appId":"br.com.nullspecterk.kaikysectrilha","productName":"KaikySec Trilha","executableName":"kaikysec-trilha","directories":{"output":"dist","buildResources":"icons"},"files":["main.cjs","trilha/**/*","icons/*","package.json"],"compression":"normal","win":{"target":["nsis"],"icon":"icons/icon.ico","artifactName":"KaikySec-Trilha-1.0.4-Windows-x64.exe"},"nsis":{"oneClick":false,"perMachine":false,"allowElevation":false,"allowToChangeInstallationDirectory":false,"installerIcon":"icons/icon.ico","uninstallerIcon":"icons/icon.ico","createDesktopShortcut":true,"createStartMenuShortcut":true,"shortcutName":"KaikySec Trilha"}}}
+          '@ | Set-Content package.json -Encoding utf8NoBOM
+          if (!(Test-Path icons/icon.ico)) { throw 'Original app icon absent' }
+          npm install --ignore-scripts --no-fund --no-audit
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency install failed' }
+          ./node_modules/.bin/electron-builder.cmd --win nsis --x64 --publish never
+          if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
+      - name: Retrieve verified 1.0.3 baseline for the upgrade test
+        shell: pwsh
+        working-directory: buildapp
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 50397962019 --repo NullSpecterK/kaikysec-desktop --name kaikysec-windows-welcome-spacing-verified --dir previous-baseline
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download verified 1.0.3 build artifact' }
+      - name: Install and test Windows offline, progress and reflections
+        shell: pwsh
+        working-directory: buildapp
+        run: |
+          $file = Get-Item dist/KaikySec-Trilha-1.0.4-Windows-x64.exe
+          if ($file.Length -lt 40000000) { throw 'Incomplete installer' }
+          if ((Get-AuthenticodeSignature $file.FullName).Status -ne 'NotSigned') { throw 'Unexpected signing status' }
+          $previous = Join-Path $PWD 'previous-baseline/KaikySec-Trilha-1.0.3-Windows-x64.exe'
+          if (!(Test-Path $previous)) { throw 'Verified previous installer missing' }
+          if ((Get-FileHash $previous -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'b25fd76620943ab7454debb761b18652758c24c6907ffcb0f2b67bdd086074f9') { throw 'Previous installer checksum mismatch' }
+          $old = Start-Process $previous -ArgumentList '/S' -Wait -PassThru
+          if ($old.ExitCode -ne 0) { throw 'Could not install 1.0.3 test baseline' }
+          $oldApp = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'kaikysec-trilha.exe' | Select-Object -First 1
+          if (!$oldApp) { throw 'Previous executable missing' }
+          @'
+          const assert=require('node:assert/strict');
+          const wait=ms=>new Promise(r=>setTimeout(r,ms));
+          (async()=>{
+            let page;
+            for(let i=0;i<40&&!page;i++){try{page=(await(await fetch('http://127.0.0.1:9327/json/list')).json()).find(p=>p.url.startsWith('kaikysec://app/'));}catch{}if(!page)await wait(500);}
+            assert.ok(page,'Old version starts');
+            const ws=new WebSocket(page.webSocketDebuggerUrl);
+            await new Promise((res,rej)=>{ws.onopen=res;ws.onerror=rej});
+            const pending=new Map(); let id=0;
+            ws.onmessage=e=>{const m=JSON.parse(e.data);if(pending.has(m.id)){pending.get(m.id)(m);pending.delete(m.id);}};
+            function call(method,params={}){const k=++id;return new Promise(r=>{pending.set(k,r);ws.send(JSON.stringify({id:k,method,params}));});}
+            await call('Network.enable');await call('Network.setBlockedURLs',{urls:['http://*','https://*']});
+            const expression='(()=>{const c=document.querySelector(".challenge-card");if(!c)return false;c.querySelector("details").open=true;const done=c.querySelector("input[type=checkbox]");if(!done.checked)done.click();const note=c.querySelector("textarea");note.value="Verificação offline da Trilha";note.dispatchEvent(new Event("input",{bubbles:true}));note.dispatchEvent(new Event("change",{bubbles:true}));note.blur();return done.checked;})()';
+            if (!process.argv.includes('--verify-only')) {
+              let done;for(let i=0;i<25&&!done;i++){const v=await call('Runtime.evaluate',{expression,returnByValue:true});done=v.result?.result?.value; if(!done)await wait(250);}
+              assert.equal(done,true);await wait(1600);
+              await call('Page.reload');
+            }
+            let persisted;
+            for(let i=0;i<30&&!persisted;i++){
+              const read=await call('Runtime.evaluate',{expression:'Boolean(document.querySelector(".challenge-card input[type=checkbox]")?.checked) && Array.from(document.querySelectorAll(".challenge-card textarea")).some(t=>t.value==="Verificação offline da Trilha")',returnByValue:true});
+              persisted=read.result?.result?.value;
+              if(!persisted)await wait(400);
+            }
+            assert.equal(persisted,true,process.argv.includes('--verify-only')?'Old version retained fixture after a full exit and relaunch':'Old version fixture survived reload');
+            console.log(process.argv.includes('--verify-only')?'Old app relaunch: progress and reflection persisted on disk':'Old app reload: progress and reflection persisted');
+            const closed=new Promise(resolve=>{ws.onclose=resolve;});
+            ws.send(JSON.stringify({id:++id,method:'Browser.close'}));
+            await Promise.race([closed,wait(5000)]);
+          })().catch(e=>{console.error(e);process.exit(1)});
+          setTimeout(()=>process.exit(1),45000).unref();
+          '@ | Set-Content seed-old.cjs -Encoding utf8NoBOM
+          foreach ($mode in @('--seed','--verify-only')) {
+            $p = Start-Process $oldApp.FullName -ArgumentList '--remote-debugging-port=9327','--remote-allow-origins=http://127.0.0.1:9327','--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE localhost"' -PassThru
+            try {
+              node --experimental-websocket seed-old.cjs $mode
+              if ($LASTEXITCODE -ne 0) { throw "Could not verify baseline 1.0.3 data: $mode" }
+              if (!$p.WaitForExit(15000)) { throw "Baseline 1.0.3 did not exit normally: $mode" }
+            } finally {
+              if (!$p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+              Start-Sleep -Seconds 2
+            }
+          }
+          $setup = Start-Process $file.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw 'Silent install failed' }
+          $app = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'kaikysec-trilha.exe' | Select-Object -First 1
+          if (!$app -or $app.VersionInfo.ProductName -ne 'KaikySec Trilha') { throw 'Installed app name or executable mismatch' }
+          Add-Type -AssemblyName System.Drawing
+          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($app.FullName).ToBitmap()
+          $red = 0; $dark = 0
+          for ($x=0; $x -lt $icon.Width; $x++) { for ($y=0; $y -lt $icon.Height; $y++) {
+            $p = $icon.GetPixel($x,$y)
+            if ($p.A -gt 100 -and $p.R -gt 165 -and $p.G -lt 130 -and $p.B -lt 145) { $red++ }
+            if ($p.A -gt 100 -and $p.R -lt 70 -and $p.G -lt 70 -and $p.B -lt 70) { $dark++ }
+          }}
+          if ($red -lt 3 -or $dark -lt 3) { throw 'KaikySec icon colors absent' }
+          @'
+          const assert = require('node:assert/strict');
+          const wait = ms => new Promise(r => setTimeout(r,ms));
+          async function main() {
+            let page;
+            for (let i=0; i<40 && !page; i++) {
+              try { page = (await (await fetch('http://127.0.0.1:9327/json/list')).json()).find(p=>p.url.startsWith('kaikysec://app/')); } catch {}
+              if (!page) await wait(500);
+            }
+            assert.ok(page,'Installed native app opened its own page');
+            const ws = new WebSocket(page.webSocketDebuggerUrl);
+            await new Promise((r,j)=>{ ws.onopen=r; ws.onerror=j; });
+            let n=0; const pending=new Map();
+            ws.onmessage=e=>{const m=JSON.parse(e.data);if(pending.has(m.id)){pending.get(m.id)(m);pending.delete(m.id);}};
+            async function call(method,params={}) {
+              const id=++n;
+              const out=await new Promise(resolve=>{pending.set(id,resolve);ws.send(JSON.stringify({id,method,params}));});
+              assert.ok(!out.error,JSON.stringify(out.error)); return out.result;
+            }
+            async function js(expression) {
+              const x=await call('Runtime.evaluate',{expression,returnByValue:true}); assert.ok(!x.exceptionDetails,JSON.stringify(x.exceptionDetails)); return x.result.value;
+            }
+            await call('Network.enable');
+            await call('Network.setBlockedURLs',{urls:['http://*','https://*']});
+            await call('Page.reload');
+            let count;
+            for(let i=0;i<30 && count!==56;i++){await wait(350);count=await js('document.querySelectorAll(".challenge-card").length');}
+            assert.equal(count,56);
+            assert.equal(await js('document.title'),'Trilha de Cibersegurança — Web Pentest e AppSec');
+            assert.equal(await js('Boolean(document.getElementById("comece-aqui"))'),true);
+            const expected = require('./expected-covers.json');
+            const decoded = await call('Runtime.evaluate',{expression:'Promise.all('+JSON.stringify(expected)+'.map(file=>new Promise(resolve=>{const img=new Image();img.onload=()=>resolve(img.naturalWidth>0);img.onerror=()=>resolve(false);img.src="/livros/"+file})))',returnByValue:true,awaitPromise:true});
+            assert.equal(decoded.result.value.filter(Boolean).length,52,'All 52 packaged covers decode with networking blocked');
+            const distroFiles=require('./expected-distros.json');
+            async function evaluateAsync(expression) {
+              const result=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
+              assert.ok(!result.exceptionDetails,JSON.stringify(result.exceptionDetails));return result.result.value;
+            }
+            const logos=await evaluateAsync('Promise.all('+JSON.stringify(distroFiles)+'.map(file=>new Promise(resolve=>{const img=new Image();img.onload=()=>resolve([file,img.naturalWidth]);img.onerror=()=>resolve([file,0]);img.src="/distros/"+file})))');
+            assert.equal(logos.length,40);
+            assert.deepEqual(logos.filter(([,width])=>width<=0),[],'Every packaged logo must decode offline');
+            const uiLogos=await evaluateAsync("(async()=>{document.querySelector('#linux .linux-filters [data-category=\"Todas\"]').click();const cards=Array.from(document.querySelectorAll(\"#linux .linux-grid > button\"));return await Promise.all(cards.map(async card=>{const img=card.querySelector(\".distro-mark img\");if(!img)return [card.getAttribute(\"aria-label\"),0];img.loading=\"eager\";await img.decode().catch(()=>{});return [card.getAttribute(\"aria-label\"),img.naturalWidth]}))})()");
+            assert.equal(uiLogos.length,40);
+            assert.deepEqual(uiLogos.filter(([,width])=>width<=0),[],'40 card logos displayed offline');
+            const fs=require('node:fs');
+            fs.mkdirSync('dist/screenshots',{recursive:true});
+            async function shot(file,hash){
+              await js("location.hash="+JSON.stringify(hash));
+              await wait(750);
+              const result=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,fromSurface:true});
+              fs.writeFileSync('dist/screenshots/'+file+'.png',Buffer.from(result.data,'base64'));
+            }
+            await call('Emulation.setDeviceMetricsOverride',{width:1180,height:800,mobile:false,deviceScaleFactor:1});
+            await wait(400);
+            assert.equal(await js("(()=>{document.querySelector('.start-primary').click();return location.hash;})()"),'#fase-01');
+            for(const [width,pad] of [[1180,'24px'],[390,'16px']]){
+              await call('Emulation.setDeviceMetricsOverride',{width,height:800,mobile:false,deviceScaleFactor:1});
+              await wait(350);
+              const proof=await js("(()=>({cards:document.querySelectorAll('#fase-01>.it').length,pad:getComputedStyle(document.querySelector('#fase-01>.it')).padding,overflow:document.documentElement.scrollWidth-innerWidth,cta:Math.round(document.querySelector('.start-primary').getBoundingClientRect().height),installOrder:Array.from(document.querySelectorAll('#instalar-app .dl-card')).map(x=>x.getAttribute('aria-label'))}))()");
+              assert.deepEqual(proof,{cards:8,pad,overflow:0,cta:48,installOrder:['Pelo navegador (PWA)','Windows','Linux','Android']});
+            }
+            await call('Emulation.setDeviceMetricsOverride',{width:1180,height:800,mobile:false,deviceScaleFactor:1});
+            assert.deepEqual(await js("(()=>Array.from(document.querySelectorAll('#study-notes-auth button')).map(b=>b.textContent.trim()))()"),['Entrar','Criar conta','Esqueci minha senha']);
+            assert.equal(await js("(()=>{ const f=document.querySelector('#study-notes-auth');return Boolean(f&&f.getClientRects().length&&Array.from(f.querySelectorAll('input')).every(i=>!i.value)) })()"),true,'No fill or submission of auth form; visible offline');
+            assert.deepEqual(await js("(()=>{document.querySelector('#fase-01 button[data-pom-phase]').click();return {opened:document.querySelector('#pomodoro').open,phase:document.querySelector('#pom-phase').value};})()"),{opened:true,phase:'1'});
+            await js("document.querySelector('#pomodoro').close()");
+            await shot('01-INICIO','comece-aqui');
+            await shot('02-FASE-01','fase-01');
+            await shot('03-LINUX','linux');
+            await shot('04-LIVROS','livros');
+            await shot('05-ANOTACOES','study-notes');
+            assert.ok(await evaluateAsync("(async()=>{const cards=Array.from(document.querySelectorAll(\"#livros .read-card img\"));cards.forEach(i=>i.loading=\"eager\");await Promise.all(cards.map(i=>i.decode().catch(()=>{})));return cards.filter(i=>i.naturalWidth>0).length;})()")>0,'At least some actual book cards decode');
+            console.log('Approved layout checked (1180/390), offline notes options visible, Pomodoro Phase 01, five native screenshots.');
+            console.log('Windows offline: 40/40 packaged logos and 40/40 actual Linux cards decoded');
+            console.log('52 offline JPEG cover destinations decoded; visible book cards');
+            assert.equal(await js('document.querySelector(".challenge-card input[type=checkbox]").checked'),true,'Existing 1.0.3 progress survives in-place upgrade');
+            assert.equal(await js('Array.from(document.querySelectorAll(".challenge-card textarea")).some(t=>t.value==="Verificação offline da Trilha")'),true,'Existing 1.0.3 reflection survives in-place upgrade');
+            const fill='(()=>{const c=document.querySelector(".challenge-card"); c.querySelector("details").open=true; const done=c.querySelector("input[type=checkbox]");done.click();const note=c.querySelector("textarea");note.value="Verificação offline da Trilha";note.dispatchEvent(new Event("input",{bubbles:true}));note.dispatchEvent(new Event("change",{bubbles:true}));note.blur();return done.checked;})()';
+            await js(fill.replace('done.click();','if(!done.checked)done.click();')); await wait(900);
+            await call('Page.reload');await wait(1000);
+            assert.equal(await js('document.querySelector(".challenge-card input[type=checkbox]").checked'),true);
+            assert.equal(await js('Array.from(document.querySelectorAll(".challenge-card textarea")).some(t=>t.value==="Verificação offline da Trilha")'),true);
+            ws.close(); console.log('Windows app: native startup, name, 56 challenges offline, progress and reflection persisted');
+          }
+          setTimeout(()=>{console.error('Test deadline');process.exit(1);},45000).unref();
+          main().catch(e=>{console.error(e);process.exit(1);});
+          '@ | Set-Content smoke.cjs -Encoding utf8NoBOM
+          $process = Start-Process $app.FullName -ArgumentList '--remote-debugging-port=9327','--remote-allow-origins=http://127.0.0.1:9327','--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE localhost"' -PassThru
+          try {
+            node --experimental-websocket smoke.cjs
+            if ($LASTEXITCODE -ne 0) { throw 'Native renderer smoke test failed' }
+          } finally { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+          Get-Process -Name 'kaikysec-trilha' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          $appFolder = Split-Path $app.FullName -Parent
+          $uninstaller = Get-ChildItem $appFolder -Filter '*Uninstall*.exe' | Select-Object -First 1
+          if (!$uninstaller) { throw 'Windows uninstaller missing' }
+          $un = Start-Process $uninstaller.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($un.ExitCode -ne 0) { throw 'Windows silent uninstall returned an error' }
+          for ($n=0; $n -lt 30 -and (Test-Path $app.FullName); $n++) { Start-Sleep -Milliseconds 500 }
+          if (Test-Path $app.FullName) { throw 'Application executable still present after uninstall' }
+          Write-Output 'Windows uninstaller smoke passed'
+          $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($file.Name)" | Set-Content dist/SHA256SUMS-windows.txt -Encoding utf8NoBOM
+          "Installer $($file.Length) bytes, SHA-256 $hash"
+      - name: Store verified installer for release review
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kaikysec-windows-approved-visual-verified
+          path: |
+            buildapp/dist/KaikySec-Trilha-1.0.4-Windows-x64.exe
+            buildapp/dist/SHA256SUMS-windows.txt
+            buildapp/dist/screenshots/*.png
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error

@@ -49,7 +49,7 @@ const until=async(fn)=>{let why;for(let i=0;i<70;i++){try{const found=await fn()
         field.value='QA 1.0.4: reflexão fictícia, somente perfil de teste.';
         field.dispatchEvent(new Event('input',{bubbles:true}));
       }
-      return {before,progress:button.getAttribute('aria-pressed'),reflection:field.value};
+      return {before,progress:document.querySelector('#fase-01>.it button[data-s="2"]').getAttribute('aria-pressed'),reflection:document.querySelector('.challenge-phase-group .challenge-card .challenge-reflection textarea').value};
     },mode);
     const expected='QA 1.0.4: reflexão fictícia, somente perfil de teste.';
     if(mode==='save') assert.deepEqual(result.before,{progress:'false',reflection:''});

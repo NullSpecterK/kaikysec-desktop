@@ -1,0 +1,63 @@
+name: Promote exact tested KaikySec installers
+on:
+  push:
+    branches: [release/promote-tested-desktop-android]
+    paths: ['.github/workflows/promote-tested-installers.yml']
+permissions:
+  contents: write
+concurrency:
+  group: kaikysec-promote-tested-installers
+  cancel-in-progress: false
+jobs:
+  promote:
+    if: github.repository == 'NullSpecterK/kaikysec-desktop' && github.ref == 'refs/heads/release/promote-tested-desktop-android' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: NullSpecterK/kaikysec-desktop
+    steps:
+      - name: Verify assets before and after metadata-only promotion
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          cat > expected-releases.json <<'EXPECTED'
+          [{"id":488587823,"tag":"v1.0.4-preview.1","assets":[[903491890,"KaikySec-Trilha-1.0.4-Windows-x64.exe",124170651,"sha256:feefb3cd3075b4191a65d5c53cf7bf9fa3f48c3f3245b8afe040f89b7d260013"],[903492140,"KaikySec-Trilha-1.0.4-Linux-amd64.deb",104193840,"sha256:368bdf914d40368d496d42034d8bde622097b5bad7e461d6bdca2124dca40de5"],[903492351,"SHA256SUMS.txt",208,"sha256:75639e3605047916deb4df747679f4f551dfbef0c2e796e93c46526287d6ac33"]]},{"id":485812334,"tag":"android-v1.4.3-preview.1","assets":[[893875645,"KaikySec-Trilha-1.4.3-preview.1-Android.apk",1803339,"sha256:34fa42e9a33b4aa0f343d305c675d2c1ca5b1e1fd32c70149d23cfe000e94556"]]}]
+          EXPECTED
+          cat > desired-release-metadata.json <<'DESIRED'
+          [{"id":488587823,"name":"KaikySec Trilha 1.0.4 (Windows e Debian/Ubuntu)","latest":"true","body":"Distribuição oficial da KaikySec Trilha 1.0.4 para Windows 10/11 x64 e Debian/Ubuntu amd64. São os mesmos instaladores que estavam na prévia e foram aprovados após teste do proprietário. O tag e os links foram mantidos. Fedora e Arch continuam em suas versões anteriores; veja o [Android](https://github.com/NullSpecterK/kaikysec-desktop/releases/tag/android-v1.4.3-preview.1) e o [PWA](https://kaikysec.vercel.app/trilha.html#instalar-app) separadamente.\n\n| Sistema | Arquivo | Tamanho |\n| --- | --- | ---: |\n| Windows 10/11 x64 | KaikySec-Trilha-1.0.4-Windows-x64.exe | 124.170.651 bytes |\n| Debian/Ubuntu amd64 | KaikySec-Trilha-1.0.4-Linux-amd64.deb | 104.193.840 bytes |\n\n**Windows:** o instalador não é assinado e o SmartScreen pode mostrar um aviso. Confira o SHA-256 antes de executar. Prefira o PWA se não quiser usar um instalador sem assinatura.\n\n**Debian/Ubuntu:** pacote sem assinatura GPG. Confira o SHA-256 e abra o arquivo no instalador de pacotes ou use `sudo apt install ./KaikySec-Trilha-1.0.4-Linux-amd64.deb`.\n\nFaça backup antes de atualizar. Os pacotes locais não se atualizam automaticamente. Progresso e reflexões do aplicativo ficam separados do navegador. Para entrar, cadastrar ou recuperar sua conta de Anotações, use a [Trilha oficial no navegador](https://kaikysec.vercel.app/trilha.html#study-notes).\n\nVisual da implantação aprovada, com as 52 capas e os 40 emblemas empacotados. Validação em [runner Windows](https://github.com/NullSpecterK/kaikysec-desktop/actions/runs/50406827837) e [Ubuntu com sessão gráfica virtual](https://github.com/NullSpecterK/kaikysec-desktop/actions/runs/50407149774), em ambientes hospedados. A instalação e a desinstalação também passaram nesses testes automatizados. No Windows, a atualização por cima da prévia 1.0.3 preservou progresso e reflexão sintéticos.\n\nAs somas dos dois instaladores estão em `SHA256SUMS.txt`.\n"},{"id":485812334,"name":"KaikySec Trilha Android 1.4.3 (build 1.4.3-preview.1)","latest":"false","body":"**Distribuição oficial para Android 8.0 ou superior.** O proprietário confirmou que o aplicativo funcionou no teste. O pacote assinado é exatamente a build `1.4.3-preview.1` já testada; nome do arquivo, tag e link de download permanecem iguais.\n\nCorrige os fundos dos temas que faziam o widget sumir após sair do Modo Hacker. A troca de tema reaplica a paleta sem trocar a estrutura do widget. A caveira ASCII foi redesenhada com mais contraste. Mantém o Pomodoro, a fase atual e o progresso. Sem papel de parede animado.\n\n[Android 15 emulado](https://github.com/NullSpecterK/kaikysec-desktop/actions/runs/49971184044): 36 aplicações de temas em quatro tamanhos e testes do cronômetro. O teste automatizado em emulador não cobre todos os launchers e aparelhos Android.\n\nBaixe o APK assinado abaixo e instale por cima, sem desinstalar. Como é de fora da Play Store, o Android pode pedir autorização para a origem do arquivo. Não há atualização automática.\n\n**APK:** 1.803.339 bytes. **SHA-256:** `34fa42e9a33b4aa0f343d305c675d2c1ca5b1e1fd32c70149d23cfe000e94556`. A tag identifica a distribuição binária; os ZIPs são gerados automaticamente pelo GitHub."}]
+          DESIRED
+          python - <<'PY'
+          import json, os, pathlib, subprocess
+          repo = os.environ["REPO"]
+          expected=json.loads(pathlib.Path("expected-releases.json").read_text())
+          desired=json.loads(pathlib.Path("desired-release-metadata.json").read_text())
+          def api(path,payload=None):
+              args=["gh","api",f"repos/{repo}/{path}"]
+              if payload is not None:
+                  args+=["--method","PATCH","--input","-"]
+              p=subprocess.run(args,input=None if payload is None else json.dumps(payload),text=True,check=True,capture_output=True)
+              return json.loads(p.stdout)
+          def fingerprint(release):
+              return sorted([[a["id"],a["name"],a["size"],a["digest"]] for a in release["assets"]])
+          before={}
+          for e in expected:
+              actual=api(f"releases/{e['id']}")
+              assert actual["tag_name"]==e["tag"] and not actual["draft"] and actual["prerelease"], (actual["id"],actual["tag_name"])
+              assert fingerprint(actual)==e["assets"], (actual["id"],"different assets")
+              before[e["id"]]=(e,fingerprint(actual),api(f"git/ref/tags/{e['tag']}")["object"])
+          for change in desired:
+              id=change["id"]
+              e,assets,ref=before[id]
+              updated=api(f"releases/{id}",{"name":change["name"],"body":change["body"],"draft":False,"prerelease":False,"make_latest":change["latest"]})
+              assert not updated["draft"] and not updated["prerelease"] and updated["tag_name"]==e["tag"]
+              assert fingerprint(updated)==assets,"asset replacement forbidden"
+              assert api(f"git/ref/tags/{e['tag']}")["object"]==ref,"tag target must be unchanged"
+              print(f"Official release: {updated['html_url']}")
+              for asset in updated["assets"]:
+                  print(asset["name"],asset["size"],asset["digest"])
+          latest=api("releases/latest")
+          assert latest["id"]==desired[0]["id"],"Desktop must remain GitHub Latest"
+          print("Desktop is Latest; Android official, not Latest")
+          PY

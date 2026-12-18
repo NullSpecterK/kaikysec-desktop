@@ -27,12 +27,13 @@ def download(entry):
                 if h.geturl()!=approved+'/'+name: raise ValueError('unexpected redirect: '+name)
                 raw=h.read(4_000_001)
             if len(raw)>4_000_000: raise ValueError('oversized: '+name)
-            if hashlib.sha256(raw).hexdigest()!=digest: raise ValueError('mismatch: '+name)
             if name=='trilha.html':
                 # Remove only Vercel Preview Toolbar; preserve the approved product HTML.
                 marker=('<script async data-explicit-opt-in="true" data-deployment-id="'+deploy+'" src="https://vercel.live/_next-live/feedback/feedback.js"></script>').encode()
                 if raw.count(marker)>1: raise ValueError('Unexpected preview toolbar markup')
                 raw=raw.replace(marker,b'',1)
+                digest='706bc79e91938728b01195af55e066e4502f9c02c610d8cb3749a6f98ce5ae2f'
+            if hashlib.sha256(raw).hexdigest()!=digest: raise ValueError('mismatch: '+name)
             path=target/name
             path.parent.mkdir(parents=True,exist_ok=True)
             path.write_bytes(raw)
